@@ -50,7 +50,7 @@ def shutdown_turns():
 @pytest.fixture
 def make_controller(qapp):
     def factory(turns):
-        services = build_services(provider=ScriptedProvider(turns), audit=NullAuditLogger())
+        services = build_services(provider=ScriptedProvider(turns), audit=NullAuditLogger(), db_path=":memory:")
         services.tts = SilentTTS()
         ran = []
         services.executor.register("shutdown_computer", lambda p: ran.append("shutdown") or "Shutting down.")
@@ -198,3 +198,13 @@ def test_main_window_shows_and_closes_dialog(make_controller):
     QTest.mouseClick(dialog.confirm_button, Qt.MouseButton.LeftButton)
     assert ran == ["shutdown"] and window._dialogs == {}
     window.close()
+
+
+def test_due_reminder_shown_and_spoken(make_controller):
+    controller, _, events = make_controller([])
+    reminders = controller.services.tools.reminders
+    reminders.add({"message": "stand up", "in_minutes": 1})
+    reminders._clock = lambda: 9e12  # far future: due now
+    controller.check_reminders()
+    assert any("Reminder: stand up" in text for _, text in events["messages"])
+    assert controller.services.tts.spoken == ["Reminder: stand up"]

@@ -63,7 +63,9 @@ class Services:
     tools: Tools
 
 
-def build_services(provider: AIProvider | None = None, audit: AuditLogger | None = None) -> Services:
+def build_services(
+    provider: AIProvider | None = None, audit: AuditLogger | None = None, db_path=None
+) -> Services:
     load_dotenv()
     audit = audit or AuditLogger(AUDIT_LOG)
     policy = load_security_policy()
@@ -75,7 +77,7 @@ def build_services(provider: AIProvider | None = None, audit: AuditLogger | None
     validator = ActionValidator(permissions, allowlist, audit)
     confirmations = ConfirmationManager(audit=audit)
     executor = ToolExecutor(audit)
-    tools = register_default_tools(executor, allowlist, audit)
+    tools = register_default_tools(executor, allowlist, audit, **({"db_path": db_path} if db_path else {}))
     ai_settings = AISettings.from_env()
     voice_settings = VoiceSettings.from_env()
     provider = provider or ClaudeProvider(ai_settings)
@@ -299,6 +301,19 @@ class JarvisController(QObject):
         if status == ListenerStatus.IDLE:
             # The listener may stop on its own (push-to-talk finished); refresh activity.
             self._deliver.emit(lambda _: self.activity_changed.emit(self._idle_activity()), None)
+
+    # -- reminders -------------------------------------------------------------------
+
+    reminder_due = Signal(str)
+
+    def check_reminders(self) -> None:
+        """Called periodically from the UI thread."""
+        for reminder in self.services.tools.reminders.pop_due():
+            prefix = f"Missed reminder (was due {reminder.due_text()})" if reminder.missed else "Reminder"
+            text = f"⏰ {prefix}: {reminder.message}"
+            self.message_added.emit("jarvis", text)
+            self.reminder_due.emit(reminder.message)
+            self.speak(f"{prefix}: {reminder.message}")
 
     # -- shutdown ---------------------------------------------------------------------
 

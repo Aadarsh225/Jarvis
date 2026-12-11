@@ -7,7 +7,7 @@ from datetime import datetime
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QCheckBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QPushButton, QVBoxLayout, QWidget,
+    QApplication, QCheckBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QPushButton, QVBoxLayout, QWidget,
 )
 
 from jarvis.app.application import JarvisController
@@ -73,6 +73,10 @@ class MainWindow(QMainWindow):
         self._clock_timer.timeout.connect(self._update_clock)
         self._clock_timer.start(1000)
         self._update_clock()
+        self._reminder_timer = QTimer(self)
+        self._reminder_timer.timeout.connect(c.check_reminders)
+        self._reminder_timer.start(5000)
+        c.reminder_due.connect(lambda _: QApplication.alert(self))
         self._on_mic(False)
         self._on_activity("idle")
         self._refresh_status()
