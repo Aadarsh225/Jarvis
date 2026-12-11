@@ -158,6 +158,25 @@ class MainWindow(QMainWindow):
         panel = _panel()
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(16, 16, 16, 16)
+        self.power_banner = QFrame()
+        self.power_banner.setStyleSheet(
+            f"background: #3a0d14; border: 1px solid {styles.RED}; border-radius: 10px;"
+        )
+        banner_row = QHBoxLayout(self.power_banner)
+        banner_row.setContentsMargins(14, 8, 8, 8)
+        self.power_label = QLabel()
+        self.power_label.setStyleSheet("color: #ffd6da; font-weight: 600; border: none;")
+        self.power_cancel = QPushButton("Cancel")
+        self.power_cancel.setObjectName("Danger")
+        self.power_cancel.clicked.connect(self.controller.cancel_power)
+        banner_row.addWidget(self.power_label, 1)
+        banner_row.addWidget(self.power_cancel)
+        self.power_banner.hide()
+        layout.addWidget(self.power_banner)
+        self._power_timer = QTimer(self)
+        self._power_timer.timeout.connect(self._update_power_banner)
+        self._power_timer.start(250)
+
         self.chat = ChatView()
         self.input = QLineEdit()
         self.input.setPlaceholderText("Type a message or command... (Enter to send)")
@@ -185,6 +204,19 @@ class MainWindow(QMainWindow):
         text = self.input.text()
         self.input.clear()
         self.controller.submit_text(text, source="typed")
+
+    def _update_power_banner(self) -> None:
+        power = self.controller.services.tools.power
+        scheduled = power.scheduled
+        if scheduled is None:
+            self.power_banner.hide()
+            return
+        import time as _time
+
+        remaining = max(0, int(scheduled.deadline - _time.monotonic()))
+        verb = "Restarting" if scheduled.restart else "Shutting down"
+        self.power_label.setText(f"⚠  {verb} in {remaining} s. Save your work, or cancel now.")
+        self.power_banner.show()
 
     def _update_clock(self) -> None:
         now = datetime.now()

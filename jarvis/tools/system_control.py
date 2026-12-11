@@ -8,8 +8,11 @@ here builds a command line from user or AI text.
 
 from __future__ import annotations
 
+import subprocess
 import sys
-from typing import Any, Protocol
+import time
+from dataclasses import dataclass
+from typing import Any, Callable, Protocol
 
 from jarvis.audit.audit_logger import AuditLogger, NullAuditLogger
 from jarvis.tools.executor import ToolExecutionError, ToolExecutor
@@ -178,6 +181,10 @@ class PowerBackend(Protocol):
 
     def sleep(self) -> None: ...
 
+    def schedule_shutdown(self, restart: bool, delay_s: int, message: str) -> None: ...
+
+    def abort_shutdown(self) -> bool: ...
+
 
 class WindowsPowerBackend:
     def lock(self) -> None:
@@ -194,11 +201,104 @@ class WindowsPowerBackend:
         if not ctypes.windll.powrprof.SetSuspendState(False, False, False):
             raise OSError("SetSuspendState failed")
 
+    def schedule_shutdown(self, restart: bool, delay_s: int, message: str) -> None:
+        # No /f: applications close normally and can ask to save.
+        code = _run_shutdown_exe(["/r" if restart else "/s", "/t", str(int(delay_s)), "/c", message])
+        if code != 0:
+            raise OSError(f"shutdown.exe returned {code}")
+
+    def abort_shutdown(self) -> bool:
+        return _run_shutdown_exe(["/a"]) == 0
+
+
+def _shutdown_exe() -> str:
+    import ctypes
+
+    buffer = ctypes.create_unicode_buffer(260)
+    if not ctypes.windll.kernel32.GetSystemDirectoryW(buffer, 260):
+        raise OSError("could not locate the Windows system directory")
+    return buffer.value + "\\shutdown.exe"
+
+
+def _run_shutdown_exe(args: list[str]) -> int:
+    from jarvis.tools.application_launcher import sanitized_environment
+
+    completed = subprocess.run(
+        [_shutdown_exe(), *args], shell=False, env=sanitized_environment(),
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10,
+    )
+    return completed.returncode
+
+
+SHUTDOWN_DELAY_S = 30
+
+
+@dataclass(frozen=True)
+class ScheduledPower:
+    restart: bool
+    deadline: float
+
+    @property
+    def kind(self) -> str:
+        return "restart" if self.restart else "shutdown"
+
 
 class PowerControl:
-    def __init__(self, backend: PowerBackend | None = None, audit: AuditLogger | None = None):
+    def __init__(
+        self,
+        backend: PowerBackend | None = None,
+        audit: AuditLogger | None = None,
+        clock: Callable[[], float] = time.monotonic,
+        delay_s: int = SHUTDOWN_DELAY_S,
+    ):
         self.backend = backend or WindowsPowerBackend()
         self.audit = audit or NullAuditLogger()
+        self._clock = clock
+        self.delay_s = delay_s
+        self._scheduled: ScheduledPower | None = None
+
+    @property
+    def scheduled(self) -> ScheduledPower | None:
+        if self._scheduled and self._clock() > self._scheduled.deadline + 5:
+            self._scheduled = None
+        return self._scheduled
+
+    def _schedule(self, restart: bool) -> str:
+        # Reached only via run_confirmed() after the user confirmed.
+        kind = "restart" if restart else "shut down"
+        if self.scheduled is not None:
+            raise ToolExecutionError(f"a {self.scheduled.kind} is already scheduled")
+        message = (
+            f"JARVIS will {kind} this PC in {self.delay_s} seconds as you confirmed. "
+            "Cancel it in JARVIS or say 'cancel'."
+        )
+        try:
+            self.backend.schedule_shutdown(restart, self.delay_s, message)
+        except Exception as exc:
+            raise ToolExecutionError(f"Windows refused to {kind}") from exc
+        self._scheduled = ScheduledPower(restart, self._clock() + self.delay_s)
+        self.audit.record("power_scheduled", kind=self._scheduled.kind, delay_s=self.delay_s)
+        return f"{'Restarting' if restart else 'Shutting down'} in {self.delay_s} seconds. Save your work, or say cancel."
+
+    def shutdown_computer(self, params: dict[str, Any]) -> str:
+        return self._schedule(restart=False)
+
+    def restart_computer(self, params: dict[str, Any]) -> str:
+        return self._schedule(restart=True)
+
+    def cancel_shutdown(self, params: dict[str, Any] | None = None) -> str:
+        scheduled = self.scheduled
+        if scheduled is None:
+            return "There's no shutdown or restart scheduled by me."
+        try:
+            aborted = self.backend.abort_shutdown()
+        except Exception as exc:
+            raise ToolExecutionError("I couldn't cancel it. Run 'shutdown /a' quickly!") from exc
+        if not aborted:
+            raise ToolExecutionError("Windows didn't accept the cancellation. Run 'shutdown /a' quickly!")
+        self._scheduled = None
+        self.audit.record("power_cancelled", kind=scheduled.kind)
+        return f"The {scheduled.kind} is cancelled."
 
     def lock_screen(self, params: dict[str, Any]) -> str:
         try:
@@ -220,3 +320,6 @@ class PowerControl:
     def register(self, executor: ToolExecutor) -> None:
         executor.register("lock_screen", self.lock_screen)
         executor.register("sleep_computer", self.sleep_computer)
+        executor.register("shutdown_computer", self.shutdown_computer)
+        executor.register("restart_computer", self.restart_computer)
+        executor.register("cancel_shutdown", self.cancel_shutdown)

@@ -73,3 +73,14 @@ def match_confirmation(transcript: str, action: str) -> str | None:
     if text in CONFIRMATION_PHRASES.get(action, ()):
         return "confirm"
     return None
+
+
+_POWER_CANCEL = re.compile(
+    r"^(?:(?:hey |ok |okay )?jarvis )?(?:please )?(cancel|abort|stop)( it| that)?"
+    r"( the)?( shutdown| shut down| restart| reboot)?( please)?$"
+)
+
+
+def is_power_cancel(transcript: str) -> bool:
+    """'cancel', 'abort the shutdown', 'Jarvis stop the restart', ..."""
+    return bool(_POWER_CANCEL.match(_canonical(transcript)))

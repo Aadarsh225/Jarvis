@@ -38,7 +38,7 @@ from jarvis.voice.listener import ListenerStatus, ListenMode, VoiceListener
 from jarvis.voice.microphone import Microphone, MicState
 from jarvis.voice.speech_to_text import SpeechToText
 from jarvis.voice.text_to_speech import TextToSpeech
-from jarvis.voice.wake_word import match_confirmation
+from jarvis.voice.wake_word import is_power_cancel, match_confirmation
 
 AUDIT_LOG = DATA_DIR / "audit.log"
 VOICE_CONFIRM_WINDOW_S = 30.0
@@ -188,6 +188,10 @@ class JarvisController(QObject):
         self.confirmation_closed.emit(confirmation_id)
 
     def _handle_voice_confirmation(self, text: str) -> bool:
+        if self.services.tools.power.scheduled is not None and is_power_cancel(text):
+            self.message_added.emit("user", text)
+            self.cancel_power()
+            return True
         for pending in self.services.confirmations.pending():
             verdict = match_confirmation(text, pending.action)
             if verdict == "confirm":
@@ -212,6 +216,8 @@ class JarvisController(QObject):
             else:
                 self.message_added.emit("jarvis", str(result))
                 self.speak(str(result))
+                if self.services.tools.power.scheduled is not None and self.listener.running:
+                    self.listener.expect_reply(self.services.tools.power.delay_s)
 
         self._run(lambda: run_confirmed(s.confirmations, s.validator, s.executor, confirmation_id, channel), done)
 
@@ -230,6 +236,18 @@ class JarvisController(QObject):
             self.activity_changed.emit(self._idle_activity())
 
         self._run(lambda: self.services.tts.speak(text), finished)
+
+    def cancel_power(self) -> None:
+        """Cancel a scheduled shutdown/restart (banner button or spoken 'cancel')."""
+
+        def done(result: Any) -> None:
+            if isinstance(result, Exception):
+                self.message_added.emit("system", f"Cancel failed: {result}")
+            else:
+                self.message_added.emit("jarvis", str(result))
+                self.speak(str(result))
+
+        self._run(self.services.tools.power.cancel_shutdown, done)
 
     def stop_speaking(self) -> None:
         self.services.tts.stop()

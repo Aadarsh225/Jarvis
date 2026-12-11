@@ -42,6 +42,24 @@ class SilentTTS:
         pass
 
 
+class NoOpPowerBackend:
+    def __init__(self):
+        self.calls = []
+
+    def lock(self):
+        self.calls.append("lock")
+
+    def sleep(self):
+        self.calls.append("sleep")
+
+    def schedule_shutdown(self, restart, delay_s, message):
+        self.calls.append("restart" if restart else "shutdown")
+
+    def abort_shutdown(self):
+        self.calls.append("abort")
+        return True
+
+
 def shutdown_turns():
     return [AssistantTurn("", [ToolCall("t1", "shutdown_computer", {})]),
             AssistantTurn("Please confirm on screen.")]
@@ -52,6 +70,7 @@ def make_controller(qapp):
     def factory(turns):
         services = build_services(provider=ScriptedProvider(turns), audit=NullAuditLogger(), db_path=":memory:")
         services.tts = SilentTTS()
+        services.tools.power.backend = NoOpPowerBackend()  # never touch the real PC
         ran = []
         services.executor.register("shutdown_computer", lambda p: ran.append("shutdown") or "Shutting down.")
         controller = JarvisController(services, synchronous=True)
@@ -208,3 +227,28 @@ def test_due_reminder_shown_and_spoken(make_controller):
     controller.check_reminders()
     assert any("Reminder: stand up" in text for _, text in events["messages"])
     assert controller.services.tts.spoken == ["Reminder: stand up"]
+
+
+def test_banner_and_spoken_cancel_for_scheduled_shutdown(make_controller):
+    controller, _, events = make_controller([])
+    power = controller.services.tools.power
+    window = MainWindow(controller)
+    power.shutdown_computer({})
+    window._update_power_banner()
+    assert not window.power_banner.isHidden() and "Shutting down" in window.power_label.text()
+    controller.submit_text("Jarvis, cancel the shutdown", source="voice")
+    assert power.backend.calls == ["shutdown", "abort"] and power.scheduled is None
+    window._update_power_banner()
+    assert window.power_banner.isHidden()
+    window.close()
+
+
+def test_banner_cancel_button(make_controller):
+    controller, _, _ = make_controller([])
+    power = controller.services.tools.power
+    window = MainWindow(controller)
+    power.restart_computer({})
+    window._update_power_banner()
+    QTest.mouseClick(window.power_cancel, Qt.MouseButton.LeftButton)
+    assert power.backend.calls == ["restart", "abort"]
+    window.close()

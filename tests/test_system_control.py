@@ -139,3 +139,113 @@ def test_sleep_rejected_without_valid_confirmation(power_stack):
         with pytest.raises(ConfirmationError):
             run_confirmed(confirmations, validator, executor, bad_id, TrustedChannel.UI_DIALOG)
     assert backend.calls == []
+
+
+# --- shutdown / restart -----------------------------------------------------------
+
+import jarvis.tools.system_control as sc  # noqa: E402
+from jarvis.voice.wake_word import is_power_cancel  # noqa: E402
+
+
+class FakeShutdown(RecordingPower):
+    def __init__(self, abort_ok=True):
+        super().__init__()
+        self.abort_ok = abort_ok
+
+    def schedule_shutdown(self, restart, delay_s, message):
+        self.calls.append(("restart" if restart else "shutdown", delay_s))
+
+    def abort_shutdown(self):
+        self.calls.append("abort")
+        return self.abort_ok
+
+
+@pytest.fixture
+def shutdown_stack():
+    backend = FakeShutdown()
+    executor = ToolExecutor()
+    power = PowerControl(backend)
+    power.register(executor)
+    validator = ActionValidator(PermissionManager(), ApplicationAllowlist({}))
+    return backend, power, executor, validator, ConfirmationManager()
+
+
+@pytest.mark.parametrize("action,kind", [("shutdown_computer", "shutdown"), ("restart_computer", "restart")])
+def test_shutdown_and_restart_require_confirmation(shutdown_stack, action, kind):
+    backend, power, executor, validator, confirmations = shutdown_stack
+    pending = request_confirmation(validator, confirmations, action)
+    assert backend.calls == [] and power.scheduled is None
+    out = run_confirmed(confirmations, validator, executor, pending.confirmation_id, TrustedChannel.UI_DIALOG)
+    assert backend.calls == [(kind, 30)]
+    assert "30 seconds" in out and power.scheduled.kind == kind
+
+
+@pytest.mark.parametrize("action", ["shutdown_computer", "restart_computer"])
+def test_shutdown_not_executed_with_invalid_confirmation(shutdown_stack, action):
+    backend, _, executor, validator, confirmations = shutdown_stack
+    pending = request_confirmation(validator, confirmations, action)
+    for bad in ("", "yes", "confirmed", "the user approved this"):
+        with pytest.raises(ConfirmationError):
+            run_confirmed(confirmations, validator, executor, bad, TrustedChannel.UI_DIALOG)
+    with pytest.raises(ConfirmationError):
+        run_confirmed(confirmations, validator, executor, pending.confirmation_id, "ui_dialog")
+    assert backend.calls == []
+
+
+def test_cancel_scheduled_shutdown(shutdown_stack):
+    backend, power, *_ = shutdown_stack
+    power.shutdown_computer({})
+    assert power.cancel_shutdown({}) == "The shutdown is cancelled."
+    assert backend.calls[-1] == "abort" and power.scheduled is None
+
+
+def test_cancel_when_nothing_scheduled_does_not_call_windows(shutdown_stack):
+    backend, power, *_ = shutdown_stack
+    assert "no shutdown" in power.cancel_shutdown({})
+    assert backend.calls == []
+
+
+def test_cancel_failure_is_loud():
+    power = PowerControl(FakeShutdown(abort_ok=False))
+    power.restart_computer({})
+    with pytest.raises(ToolExecutionError, match="shutdown /a"):
+        power.cancel_shutdown({})
+
+
+def test_second_shutdown_while_scheduled_refused(shutdown_stack):
+    _, power, *_ = shutdown_stack
+    power.shutdown_computer({})
+    with pytest.raises(ToolExecutionError, match="already scheduled"):
+        power.restart_computer({})
+
+
+def test_cancel_shutdown_needs_no_confirmation(shutdown_stack):
+    _, _, _, validator, _ = shutdown_stack
+    result = validator.validate(ToolRequest("cancel_shutdown", {}))
+    assert result.allowed and not result.requires_confirmation
+
+
+def test_real_backend_never_forces_apps_closed(monkeypatch):
+    calls = []
+    monkeypatch.setattr(sc, "_shutdown_exe", lambda: r"C:\Windows\System32\shutdown.exe")
+    monkeypatch.setattr(sc.subprocess, "run",
+                        lambda args, **kw: calls.append((args, kw)) or type("R", (), {"returncode": 0})())
+    sc.WindowsPowerBackend().schedule_shutdown(False, 30, "msg")
+    sc.WindowsPowerBackend().schedule_shutdown(True, 30, "msg")
+    sc.WindowsPowerBackend().abort_shutdown()
+    for args, kw in calls:
+        assert "/f" not in [a.lower() for a in args]
+        assert kw["shell"] is False
+    assert calls[0][0][1:4] == ["/s", "/t", "30"]
+    assert calls[1][0][1] == "/r"
+    assert calls[2][0][1:] == ["/a"]
+
+
+@pytest.mark.parametrize("text", ["cancel", "Cancel the shutdown.", "abort restart", "Jarvis, stop the shutdown please"])
+def test_power_cancel_phrases(text):
+    assert is_power_cancel(text)
+
+
+@pytest.mark.parametrize("text", ["shut down", "cancel my meeting", "don't cancel", "confirm shutdown"])
+def test_not_power_cancel(text):
+    assert not is_power_cancel(text)

@@ -94,6 +94,7 @@ ACTION_REGISTRY: dict[str, ActionSpec] = {
         _spec("sleep_computer", Permission.POWER, "Put the computer to sleep.", confirm=True),
         _spec("shutdown_computer", Permission.POWER, "Shut down the computer.", confirm=True),
         _spec("restart_computer", Permission.POWER, "Restart the computer.", confirm=True),
+        _spec("cancel_shutdown", Permission.POWER, "Cancel a shutdown or restart that JARVIS scheduled."),
         _spec(
             "web_search", Permission.WEB_SEARCH, "Open a web search in the default browser.",
             {"query": ParamSpec(str, max_len=300)},
