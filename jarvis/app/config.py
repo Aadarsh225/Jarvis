@@ -29,6 +29,40 @@ class SecurityPolicyConfig:
     search_url: str = "https://duckduckgo.com/?q={query}"
 
 
+ENV_FILE = PROJECT_ROOT / ".env"
+DEFAULT_MODEL = "claude-opus-5-5"
+VALID_EFFORTS = ("low", "medium", "high", "xhigh", "max")
+
+
+def load_dotenv(path: Path = ENV_FILE) -> None:
+    """Minimal .env loader: KEY=VALUE lines. Never overrides existing variables."""
+    if not path.exists():
+        return
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key, value = key.strip(), value.strip().strip('"').strip("'")
+        if key and value and key not in os.environ:
+            os.environ[key] = value
+
+
+@dataclass(frozen=True)
+class AISettings:
+    model: str = DEFAULT_MODEL
+    effort: str = "medium"
+    timeout_seconds: float = 30.0
+
+    @classmethod
+    def from_env(cls) -> "AISettings":
+        model = os.environ.get("JARVIS_MODEL", "").strip() or DEFAULT_MODEL
+        effort = os.environ.get("JARVIS_EFFORT", "").strip().lower() or "medium"
+        if effort not in VALID_EFFORTS:
+            effort = "medium"
+        return cls(model=model, effort=effort)
+
+
 def _read_json(path: Path) -> dict[str, Any]:
     if not path.exists():
         return {}
