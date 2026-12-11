@@ -1,0 +1,18 @@
+{
+  "_comment": "Committed defaults. Put personal additions in security_policy.local.json (git-ignored). Database tools, shells and interpreters are rejected even if listed here.",
+  "applications": {
+    "notepad": {
+      "name": "Notepad",
+      "path": "%SystemRoot%\\System32\\notepad.exe",
+      "aliases": ["text editor"]
+    },
+    "calculator": {
+      "name": "Calculator",
+      "path": "%SystemRoot%\\System32\\calc.exe",
+      "aliases": ["calc"]
+    }
+  },
+  "allowed_read_folders": [],
+  "allowed_write_folders": [],
+  "search_url": "https://duckduckgo.com/?q={query}"
+}
