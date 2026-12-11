@@ -68,3 +68,10 @@ py -3.12 -m venv .venv
 pip install -r requirements.txt
 pytest
 ```
+
+Check dependencies for known vulnerabilities (optional dev tool):
+
+```powershell
+.\.venv\Scripts\python -m pip install pip-audit
+.\.venv\Scripts\python -m pip_audit -l
+```
