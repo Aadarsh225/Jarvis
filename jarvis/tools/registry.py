@@ -10,7 +10,7 @@ from jarvis.security.application_allowlist import ApplicationAllowlist
 from jarvis.tools.application_launcher import ApplicationLauncher
 from jarvis.tools.executor import ToolExecutor
 from jarvis.tools.reminders import ReminderManager
-from jarvis.tools.system_control import VolumeControl
+from jarvis.tools.system_control import PowerControl, VolumeControl
 
 
 @dataclass
@@ -18,6 +18,7 @@ class Tools:
     launcher: ApplicationLauncher
     volume: VolumeControl
     reminders: ReminderManager
+    power: PowerControl
 
 
 JARVIS_DB = DATA_DIR / "jarvis.db"
@@ -32,4 +33,6 @@ def register_default_tools(
     volume.register(executor)
     reminders = ReminderManager(db_path, audit)
     reminders.register(executor)
-    return Tools(launcher=launcher, volume=volume, reminders=reminders)
+    power = PowerControl(audit=audit)
+    power.register(executor)
+    return Tools(launcher=launcher, volume=volume, reminders=reminders, power=power)

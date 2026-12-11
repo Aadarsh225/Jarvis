@@ -166,3 +166,37 @@ class VolumeControl:
 
 def is_windows() -> bool:
     return sys.platform == "win32"
+
+
+# ----------------------------------------------------------------------------
+# Power: lock screen, sleep, shutdown/restart
+# ----------------------------------------------------------------------------
+
+
+class PowerBackend(Protocol):
+    def lock(self) -> None: ...
+
+
+class WindowsPowerBackend:
+    def lock(self) -> None:
+        import ctypes
+
+        if not ctypes.windll.user32.LockWorkStation():
+            raise OSError("LockWorkStation failed")
+
+
+class PowerControl:
+    def __init__(self, backend: PowerBackend | None = None, audit: AuditLogger | None = None):
+        self.backend = backend or WindowsPowerBackend()
+        self.audit = audit or NullAuditLogger()
+
+    def lock_screen(self, params: dict[str, Any]) -> str:
+        try:
+            self.backend.lock()
+        except Exception as exc:
+            raise ToolExecutionError("Windows wouldn't lock the screen") from exc
+        self.audit.record("screen_locked")
+        return "Screen locked."
+
+    def register(self, executor: ToolExecutor) -> None:
+        executor.register("lock_screen", self.lock_screen)

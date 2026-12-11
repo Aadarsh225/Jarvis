@@ -61,3 +61,33 @@ def test_audio_device_errors_become_friendly():
 
     with pytest.raises(ToolExecutionError, match="audio device"):
         VolumeControl(Broken()).set_volume({"level": 10})
+
+
+# --- power -------------------------------------------------------------------
+
+from jarvis.audit.audit_logger import NullAuditLogger  # noqa: E402
+from jarvis.tools.system_control import PowerControl  # noqa: E402
+
+
+class FakePower:
+    def __init__(self):
+        self.calls = []
+
+    def lock(self):
+        self.calls.append("lock")
+
+
+def test_lock_screen_uses_backend_and_is_audited():
+    backend, audit = FakePower(), NullAuditLogger()
+    assert PowerControl(backend, audit).lock_screen({}) == "Screen locked."
+    assert backend.calls == ["lock"]
+    assert audit.entries[-1]["event"] == "screen_locked"
+
+
+def test_lock_failure_is_friendly():
+    class Broken(FakePower):
+        def lock(self):
+            raise OSError("no")
+
+    with pytest.raises(ToolExecutionError, match="lock"):
+        PowerControl(Broken()).lock_screen({})
