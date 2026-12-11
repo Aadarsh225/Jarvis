@@ -1,0 +1,236 @@
+"""JARVIS main window."""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import (
+    QCheckBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QPushButton, QVBoxLayout, QWidget,
+)
+
+from jarvis.app.application import JarvisController
+from jarvis.security.confirmation_manager import PendingConfirmation
+from jarvis.ui import styles
+from jarvis.ui.components.chat_view import ChatView
+from jarvis.ui.components.confirmation_dialog import ConfirmationDialog
+from jarvis.ui.components.reactor import ReactorWidget
+from jarvis.ui.components.status_pill import StatusPill
+from jarvis.ui.components.waveform import WaveformWidget
+from jarvis.ui.settings_dialog import SettingsDialog
+
+ACTIVITY_LABELS = {
+    "idle": "STANDING BY",
+    "wake": "AWAITING WAKE WORD",
+    "listening": "LISTENING",
+    "thinking": "PROCESSING",
+    "speaking": "SPEAKING",
+}
+
+
+def _panel() -> QFrame:
+    frame = QFrame()
+    frame.setObjectName("Panel")
+    return frame
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, controller: JarvisController):
+        super().__init__()
+        self.controller = controller
+        self._dialogs: dict[str, ConfirmationDialog] = {}
+        self.setWindowTitle("J.A.R.V.I.S")
+        self.resize(1180, 760)
+        self.setMinimumSize(940, 620)
+        self.setStyleSheet(styles.STYLESHEET)
+
+        root = QWidget()
+        outer = QVBoxLayout(root)
+        outer.setContentsMargins(18, 14, 18, 18)
+        outer.setSpacing(14)
+        outer.addLayout(self._build_header())
+
+        body = QHBoxLayout()
+        body.setSpacing(14)
+        body.addWidget(self._build_left_panel(), 4)
+        body.addWidget(self._build_chat_panel(), 7)
+        outer.addLayout(body, 1)
+        self.setCentralWidget(root)
+
+        c = controller
+        c.message_added.connect(self.chat.add_message)
+        c.activity_changed.connect(self._on_activity)
+        c.mic_changed.connect(self._on_mic)
+        c.voice_status_changed.connect(self.voice_status.setText)
+        c.confirmation_requested.connect(self.show_confirmation)
+        c.confirmation_closed.connect(self._close_confirmation)
+
+        QShortcut(QKeySequence("Ctrl+M"), self, activated=c.push_to_talk)
+        QShortcut(QKeySequence("Esc"), self, activated=c.stop_speaking)
+
+        self._clock_timer = QTimer(self)
+        self._clock_timer.timeout.connect(self._update_clock)
+        self._clock_timer.start(1000)
+        self._update_clock()
+        self._on_mic(False)
+        self._on_activity("idle")
+        self._refresh_status()
+        self._greet()
+
+    # -- layout ---------------------------------------------------------------
+
+    def _build_header(self) -> QHBoxLayout:
+        title = QLabel("J.A.R.V.I.S")
+        title.setObjectName("Title")
+        subtitle = QLabel("Just A Rather Very Intelligent System")
+        subtitle.setObjectName("Subtitle")
+        titles = QVBoxLayout()
+        titles.setSpacing(0)
+        titles.addWidget(title)
+        titles.addWidget(subtitle)
+
+        self.mic_pill = StatusPill()
+        self.ai_pill = StatusPill()
+        self.security_pill = StatusPill()
+        self.clock = QLabel()
+        self.clock.setObjectName("Clock")
+        self.clock.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        settings = QPushButton("⚙  Settings")
+        settings.clicked.connect(self.open_settings)
+
+        header = QHBoxLayout()
+        header.addLayout(titles)
+        header.addStretch(1)
+        for widget in (self.mic_pill, self.ai_pill, self.security_pill):
+            header.addWidget(widget)
+        header.addSpacing(12)
+        header.addWidget(self.clock)
+        header.addSpacing(12)
+        header.addWidget(settings)
+        return header
+
+    def _build_left_panel(self) -> QFrame:
+        panel = _panel()
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(18, 18, 18, 18)
+        level = lambda: self.controller.microphone.level  # noqa: E731
+        self.reactor = ReactorWidget(level)
+        self.reactor.setToolTip("Click to stop speaking")
+        self.reactor.clicked.connect(self.controller.stop_speaking)
+        self.activity_label = QLabel()
+        self.activity_label.setObjectName("ActivityLabel")
+        self.activity_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.waveform = WaveformWidget(level)
+        self.voice_status = QLabel()
+        self.voice_status.setObjectName("VoiceStatus")
+        self.voice_status.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        self.mic_button = QPushButton("🎙")
+        self.mic_button.setObjectName("MicButton")
+        self.mic_button.setToolTip("Push to talk (Ctrl+M)")
+        self.mic_button.clicked.connect(self.controller.push_to_talk)
+        self.wake_toggle = QCheckBox("Wake word")
+        self.wake_toggle.setToolTip(
+            f'Keep the microphone on and respond to "{self.controller.services.voice_settings.wake_phrases[0]}"'
+        )
+        self.wake_toggle.toggled.connect(self.controller.set_wake_word_mode)
+        controls = QHBoxLayout()
+        controls.addStretch(1)
+        controls.addWidget(self.mic_button)
+        controls.addSpacing(14)
+        controls.addWidget(self.wake_toggle)
+        controls.addStretch(1)
+
+        layout.addWidget(self.reactor, 1)
+        layout.addWidget(self.activity_label)
+        layout.addWidget(self.waveform)
+        layout.addWidget(self.voice_status)
+        layout.addSpacing(6)
+        layout.addLayout(controls)
+        return panel
+
+    def _build_chat_panel(self) -> QFrame:
+        panel = _panel()
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(16, 16, 16, 16)
+        self.chat = ChatView()
+        self.input = QLineEdit()
+        self.input.setPlaceholderText("Type a message or command... (Enter to send)")
+        self.input.setMaxLength(2000)
+        self.input.returnPressed.connect(self.send_typed)
+        send = QPushButton("Send")
+        send.setObjectName("Primary")
+        send.clicked.connect(self.send_typed)
+        row = QHBoxLayout()
+        row.addWidget(self.input, 1)
+        row.addWidget(send)
+        layout.addWidget(self.chat, 1)
+        layout.addLayout(row)
+        return panel
+
+    # -- behaviour -----------------------------------------------------------------
+
+    def _greet(self) -> None:
+        if self.controller.services.provider.available:
+            self.chat.add_message("jarvis", "Good day. All systems are online. How can I help?")
+        else:
+            self.chat.add_message("system", self.controller.services.provider.unavailable_reason)
+
+    def send_typed(self) -> None:
+        text = self.input.text()
+        self.input.clear()
+        self.controller.submit_text(text, source="typed")
+
+    def _update_clock(self) -> None:
+        now = datetime.now()
+        self.clock.setText(f"{now:%H:%M:%S}\n{now:%a %d %b %Y}")
+
+    def _refresh_status(self) -> None:
+        if self.controller.services.provider.available:
+            self.ai_pill.set_status("AI ONLINE", styles.GREEN)
+        else:
+            self.ai_pill.set_status("AI OFFLINE", styles.AMBER)
+        self.security_pill.set_status("🛡 SECURE", styles.CYAN)
+        self.security_pill.setToolTip(
+            self.controller.permission_summary() + ". Database, shell, code and file access are blocked."
+        )
+
+    def _on_mic(self, live: bool) -> None:
+        if live:
+            self.mic_pill.set_status("MIC LIVE", styles.RED)
+        else:
+            self.mic_pill.set_status("MIC OFF", styles.TEXT_DIM)
+        self.mic_button.setProperty("live", "true" if live else "false")
+        self.mic_button.style().unpolish(self.mic_button)
+        self.mic_button.style().polish(self.mic_button)
+        if not live and self.wake_toggle.isChecked():
+            self.wake_toggle.blockSignals(True)
+            self.wake_toggle.setChecked(self.controller.listener.running)
+            self.wake_toggle.blockSignals(False)
+
+    def _on_activity(self, activity: str) -> None:
+        self.reactor.set_state(activity)
+        self.waveform.set_mode(activity)
+        self.activity_label.setText(ACTIVITY_LABELS.get(activity, activity.upper()))
+
+    def show_confirmation(self, pending: PendingConfirmation) -> None:
+        dialog = ConfirmationDialog(pending, self)
+        dialog.confirmed.connect(self.controller.confirm_from_dialog)
+        dialog.cancelled.connect(self.controller.cancel_confirmation)
+        dialog.finished.connect(lambda _: self._dialogs.pop(pending.confirmation_id, None))
+        self._dialogs[pending.confirmation_id] = dialog
+        dialog.open()  # window-modal, non-blocking
+
+    def _close_confirmation(self, confirmation_id: str) -> None:
+        dialog = self._dialogs.pop(confirmation_id, None)
+        if dialog is not None:
+            dialog.close_externally()
+
+    def open_settings(self) -> None:
+        SettingsDialog(self.controller, self).exec()
+        self._refresh_status()
+
+    def closeEvent(self, event) -> None:  # noqa: N802
+        self.controller.shutdown()
+        super().closeEvent(event)

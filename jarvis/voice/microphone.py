@@ -59,7 +59,8 @@ class Microphone:
         samplerate: int | None = None,
         stream_factory: Callable[..., Any] = _default_stream_factory,
     ):
-        self._on_state_change = on_state_change or (lambda state: None)
+        self.on_state_change = on_state_change or (lambda state: None)
+        self.level = 0.0  # latest input loudness (RMS), for the UI waveform
         self.audit = audit or NullAuditLogger()
         self._samplerate = samplerate
         self._stream_factory = stream_factory
@@ -85,7 +86,7 @@ class Microphone:
             stream.start()
             self._stream = stream
         self.audit.record("microphone_on")
-        self._on_state_change(MicState.ON)
+        self.on_state_change(MicState.ON)
 
     def stop(self) -> None:
         with self._lock:
@@ -97,8 +98,9 @@ class Microphone:
             stream.close()
         finally:
             self.clear()
+            self.level = 0.0
             self.audit.record("microphone_off")
-            self._on_state_change(MicState.OFF)
+            self.on_state_change(MicState.OFF)
 
     def clear(self) -> None:
         while True:
@@ -109,6 +111,7 @@ class Microphone:
 
     def _callback(self, indata, frames, time_info, status) -> None:  # audio thread
         chunk = resample(np.asarray(indata, dtype=np.float32).reshape(-1), self._samplerate or TARGET_RATE)
+        self.level = float(np.sqrt(np.mean(np.square(chunk)))) if chunk.size else 0.0
         try:
             self._queue.put_nowait(chunk)
         except queue.Full:

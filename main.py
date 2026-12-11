@@ -1,13 +1,29 @@
 """JARVIS entry point."""
 
-import sys
+from __future__ import annotations
 
-from jarvis import __version__
+import sys
 
 
 def main() -> int:
-    print(f"JARVIS {__version__} - scaffolding only; the app is built in later phases.")
-    return 0
+    from PySide6.QtWidgets import QApplication, QMessageBox
+
+    from jarvis.app.security_checks import ADMIN_REFUSAL, running_as_admin
+
+    app = QApplication(sys.argv)
+    app.setApplicationName("JARVIS")
+
+    if running_as_admin():
+        QMessageBox.critical(None, "JARVIS", ADMIN_REFUSAL)
+        return 1
+
+    from jarvis.app.application import JarvisController, build_services
+    from jarvis.ui.main_window import MainWindow
+
+    controller = JarvisController(build_services())
+    window = MainWindow(controller)
+    window.show()
+    return app.exec()
 
 
 if __name__ == "__main__":
