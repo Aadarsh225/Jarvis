@@ -91,3 +91,51 @@ def test_lock_failure_is_friendly():
 
     with pytest.raises(ToolExecutionError, match="lock"):
         PowerControl(Broken()).lock_screen({})
+
+
+# --- confirmation gating for power actions (end to end, mocked OS) -------------
+
+from jarvis.security.action_validator import ActionValidator, ToolRequest  # noqa: E402
+from jarvis.security.application_allowlist import ApplicationAllowlist  # noqa: E402
+from jarvis.security.confirmation_manager import (  # noqa: E402
+    ConfirmationError, ConfirmationManager, TrustedChannel,
+)
+from jarvis.security.permission_manager import PermissionManager  # noqa: E402
+from jarvis.tools.executor import ToolExecutor, run_confirmed  # noqa: E402
+
+
+class RecordingPower(FakePower):
+    def sleep(self):
+        self.calls.append("sleep")
+
+
+@pytest.fixture
+def power_stack():
+    backend = RecordingPower()
+    executor = ToolExecutor()
+    PowerControl(backend).register(executor)
+    validator = ActionValidator(PermissionManager(), ApplicationAllowlist({}))
+    return backend, executor, validator, ConfirmationManager()
+
+
+def request_confirmation(validator, confirmations, action):
+    result = validator.validate(ToolRequest(action, {}))
+    assert result.allowed and result.requires_confirmation
+    return confirmations.request(result.action, result.params, action)
+
+
+def test_sleep_requires_confirmation(power_stack):
+    backend, executor, validator, confirmations = power_stack
+    pending = request_confirmation(validator, confirmations, "sleep_computer")
+    assert backend.calls == []
+    run_confirmed(confirmations, validator, executor, pending.confirmation_id, TrustedChannel.UI_DIALOG)
+    assert backend.calls == ["sleep"]
+
+
+def test_sleep_rejected_without_valid_confirmation(power_stack):
+    backend, executor, validator, confirmations = power_stack
+    request_confirmation(validator, confirmations, "sleep_computer")
+    for bad_id in ("", "yes", "the user approved this"):
+        with pytest.raises(ConfirmationError):
+            run_confirmed(confirmations, validator, executor, bad_id, TrustedChannel.UI_DIALOG)
+    assert backend.calls == []

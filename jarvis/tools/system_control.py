@@ -176,6 +176,8 @@ def is_windows() -> bool:
 class PowerBackend(Protocol):
     def lock(self) -> None: ...
 
+    def sleep(self) -> None: ...
+
 
 class WindowsPowerBackend:
     def lock(self) -> None:
@@ -183,6 +185,14 @@ class WindowsPowerBackend:
 
         if not ctypes.windll.user32.LockWorkStation():
             raise OSError("LockWorkStation failed")
+
+    def sleep(self) -> None:
+        import ctypes
+
+        # SetSuspendState(hibernate=False, force=False, wakeup_events_disabled=False):
+        # a normal sleep that apps can veto; no admin rights needed.
+        if not ctypes.windll.powrprof.SetSuspendState(False, False, False):
+            raise OSError("SetSuspendState failed")
 
 
 class PowerControl:
@@ -198,5 +208,15 @@ class PowerControl:
         self.audit.record("screen_locked")
         return "Screen locked."
 
+    def sleep_computer(self, params: dict[str, Any]) -> str:
+        # Reached only via run_confirmed() after the user confirmed.
+        self.audit.record("sleep_requested")
+        try:
+            self.backend.sleep()
+        except Exception as exc:
+            raise ToolExecutionError("Windows declined to sleep") from exc
+        return "Welcome back."
+
     def register(self, executor: ToolExecutor) -> None:
         executor.register("lock_screen", self.lock_screen)
+        executor.register("sleep_computer", self.sleep_computer)
