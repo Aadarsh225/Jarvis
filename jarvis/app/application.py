@@ -33,6 +33,7 @@ from jarvis.security.confirmation_manager import (
 from jarvis.security.filesystem_policy import FilesystemPolicy
 from jarvis.security.permission_manager import PermissionManager
 from jarvis.tools.executor import ToolExecutionError, ToolExecutor, run_confirmed
+from jarvis.tools.registry import Tools, register_default_tools
 from jarvis.voice.listener import ListenerStatus, ListenMode, VoiceListener
 from jarvis.voice.microphone import Microphone, MicState
 from jarvis.voice.speech_to_text import SpeechToText
@@ -59,6 +60,7 @@ class Services:
     voice_settings: VoiceSettings
     stt: SpeechToText
     tts: TextToSpeech
+    tools: Tools
 
 
 def build_services(provider: AIProvider | None = None, audit: AuditLogger | None = None) -> Services:
@@ -73,6 +75,7 @@ def build_services(provider: AIProvider | None = None, audit: AuditLogger | None
     validator = ActionValidator(permissions, allowlist, audit)
     confirmations = ConfirmationManager(audit=audit)
     executor = ToolExecutor(audit)
+    tools = register_default_tools(executor, allowlist, audit)
     ai_settings = AISettings.from_env()
     voice_settings = VoiceSettings.from_env()
     provider = provider or ClaudeProvider(ai_settings)
@@ -85,6 +88,7 @@ def build_services(provider: AIProvider | None = None, audit: AuditLogger | None
         provider, engine, ai_settings, voice_settings,
         SpeechToText(voice_settings.stt_model),
         TextToSpeech(voice_settings.tts_voice, voice_settings.tts_engine),
+        tools,
     )
 
 
