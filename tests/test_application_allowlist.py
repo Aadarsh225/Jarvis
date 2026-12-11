@@ -97,3 +97,14 @@ def test_local_policy_merges_over_defaults(tmp_path):
     assert allow.resolve("notepad") is not None
     assert allow.resolve("pgadmin") is None
     assert config.allowed_read_folders == ["C:/a", "C:/b"]
+
+
+def test_example_local_policy_is_valid():
+    """The documented example must load cleanly, with no entry rejected."""
+    from jarvis.app.config import CONFIG_DIR, load_security_policy
+
+    policy = load_security_policy(local_path=CONFIG_DIR / "security_policy.local.example.json")
+    allowlist = ApplicationAllowlist(policy.applications)
+    assert allowlist.rejected == {}
+    assert allowlist.resolve("browser").app_id == "chrome"
+    assert allowlist.resolve("music").app_id == "spotify"

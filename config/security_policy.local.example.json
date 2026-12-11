@@ -1,0 +1,15 @@
+{
+  "_comment": "Copy to security_policy.local.json (git-ignored) and edit. Entries here are added to the defaults in security_policy.json.",
+  "applications": {
+    "chrome": {
+      "name": "Google Chrome",
+      "path": "%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe",
+      "aliases": ["browser"]
+    },
+    "spotify": {
+      "name": "Spotify",
+      "path": "%APPDATA%\\Spotify\\Spotify.exe",
+      "aliases": ["music"]
+    }
+  }
+}

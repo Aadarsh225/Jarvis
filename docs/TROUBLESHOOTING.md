@@ -1,0 +1,100 @@
+# Troubleshooting
+
+Before anything else, check `data\audit.log`. The last lines show what JARVIS
+decided and why, e.g. `"event": "action_denied", "reason": ...`.
+
+## Starting up
+
+**"JARVIS will not run as Administrator."**
+You started it from an elevated terminal or with "Run as administrator".
+Start it from a normal PowerShell window or with `start_jarvis.bat`.
+
+**Double-clicking `start_jarvis.bat` does nothing.**
+Run `.\.venv\Scripts\python main.py` in PowerShell instead to see the error.
+If the message is "JARVIS is not installed yet", follow
+[INSTALL.md](INSTALL.md) step 2.
+
+**`ModuleNotFoundError` (e.g. `PySide6`, `anthropic`).**
+The packages aren't installed in the venv. Run
+`.\.venv\Scripts\python -m pip install -r requirements.txt`.
+
+**`py -3.12` not found.**
+Install Python 3.12 from python.org, with "py launcher" ticked.
+
+## Chat / AI
+
+| JARVIS says | Fix |
+|---|---|
+| "My AI connection isn't configured..." | `.env` is missing or `ANTHROPIC_API_KEY=` is empty. See INSTALL step 3. Make sure the file is named `.env`, not `.env.txt` |
+| "My API key was rejected..." | The key is wrong or was revoked. Create a new one in the Anthropic console |
+| "...doesn't have permission to use this model." | Set `JARVIS_MODEL` to a model your account can use, e.g. `claude-sonnet-5-5` |
+| "I'm being rate limited right now." | Wait a minute. Check your usage limits and credit balance in the console |
+| "I can't reach the AI service..." / "took too long" | Check your internet connection, VPN or proxy. Office networks may block `api.anthropic.com` |
+| "Another action is already waiting for your confirmation" | Answer or cancel the open confirmation dialog first |
+
+Replies are slow: set `JARVIS_EFFORT=low`, or use `claude-sonnet-5-5`/`claude-haiku-5-5`.
+
+## Voice
+
+**The mic button does nothing, or the mic indicator never lights.**
+- Open Windows **Settings > Privacy & security > Microphone** and allow
+  desktop apps to use the microphone.
+- Check that the correct default input device is selected in
+  **Settings > System > Sound**.
+- If another app holds the mic exclusively (some call apps), close it.
+
+**"Speech model failed to load."**
+The first use downloads about 140 MB. Check your internet connection, then press
+the mic button again. If it keeps failing, delete `data\models` and retry.
+
+**It mishears me.**
+Speak after the mic lights, then pause briefly at the end. Try
+`JARVIS_STT_MODEL=small.en` for better accuracy, at some cost in speed. A quieter
+room helps, and so does a headset.
+
+**The wake word isn't detected.**
+The phrase must *start* what you say: "Hey Jarvis, what time is it?". Untick
+and re-tick **Wake word** after changing `JARVIS_WAKE_WORD`.
+
+**Saying "confirm" doesn't work.**
+On purpose, spoken confirmations are ignored while JARVIS is speaking and for a
+moment afterwards, so it can't confirm by hearing itself. Wait until it stops,
+then say the phrase shown in the dialog (e.g. "confirm shutdown"), or click
+the button.
+
+**No sound, or a robotic voice.**
+JARVIS fell back to the offline Windows voice because the natural voice needs
+internet. Check your connection, or set `JARVIS_TTS_ENGINE=offline` to always
+use the local voice. Make sure the output device isn't muted.
+
+**JARVIS keeps talking.** Click the reactor or press **Esc**.
+
+## Actions
+
+**JARVIS refuses or fails to open an app.**
+It isn't on the allowlist, the name doesn't match, or the `.exe` path doesn't
+exist. Open **Settings > Applications** to see allowed apps and refused entries.
+See [CONFIGURATION.md](CONFIGURATION.md#allowing-more-applications).
+
+**It won't close an app.**
+JARVIS only closes apps it opened in the current session, and it asks
+them to close politely. Apps with unsaved work may show their own "Save?"
+prompt.
+
+**Volume control fails.**
+Volume control needs a working default playback device. Plug in or select one,
+then try again.
+
+**A shutdown or restart is counting down and I want to stop it.**
+Click **Cancel** on the red banner, or say "cancel shutdown". From any
+terminal, `shutdown /a` also aborts it.
+
+**Reminders didn't pop up.**
+JARVIS must be running. Reminders that came due while it was closed are shown
+as "missed" the next time it starts.
+
+## Tests
+
+`pytest` shows 1 skipped test. This is expected: the symlink test needs Windows
+Developer Mode. Any failure is a real problem. Please report it with the
+output.
