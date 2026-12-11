@@ -1,0 +1,3 @@
+# Phase 1-2: test tooling only. Runtime dependencies are added per phase
+# after explicit approval.
+pytest>=8

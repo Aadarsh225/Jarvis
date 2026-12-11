@@ -1,0 +1,3 @@
+"""JARVIS - a permission-limited desktop assistant."""
+
+__version__ = "0.1.0"
