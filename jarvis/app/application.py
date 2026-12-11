@@ -84,7 +84,8 @@ def build_services(
     voice_settings = VoiceSettings.from_env()
     provider = provider or ClaudeProvider(ai_settings)
     engine = ConversationEngine(
-        provider, validator, executor, confirmations.request, build_tool_definitions(), audit
+        provider, validator, executor, confirmations.request, build_tool_definitions(), audit,
+        memories_provider=tools.memory.texts,
     )
     audit.record("app_started", model=ai_settings.model)
     return Services(

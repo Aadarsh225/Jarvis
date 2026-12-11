@@ -25,6 +25,7 @@ from typing import Any
 
 from jarvis.audit.audit_logger import AuditLogger, NullAuditLogger
 from jarvis.security.application_allowlist import ApplicationAllowlist
+from jarvis.security.content_policy import memory_refusal_reason
 from jarvis.security.permission_manager import Permission, PermissionManager
 
 
@@ -201,6 +202,11 @@ class ActionValidator:
             if entry is None:
                 return ValidationResult(False, f"'{clean['app']}' is not an approved application", action)
             clean["app"] = entry.app_id
+
+        if action == "remember":
+            refusal = memory_refusal_reason(clean["fact"])
+            if refusal:
+                return ValidationResult(False, refusal, action)
 
         return ValidationResult(True, "ok", action, clean, spec.requires_confirmation)
 

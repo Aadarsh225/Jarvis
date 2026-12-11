@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from jarvis.app.config import DATA_DIR
 from jarvis.audit.audit_logger import AuditLogger
+from jarvis.memory.memory_manager import MemoryManager
 from jarvis.security.application_allowlist import ApplicationAllowlist
 from jarvis.tools.application_launcher import ApplicationLauncher
 from jarvis.tools.executor import ToolExecutor
@@ -21,6 +22,7 @@ class Tools:
     reminders: ReminderManager
     power: PowerControl
     web_search: WebSearch
+    memory: MemoryManager
 
 
 JARVIS_DB = DATA_DIR / "jarvis.db"
@@ -43,4 +45,6 @@ def register_default_tools(
     power.register(executor)
     web_search = WebSearch(search_url, audit)
     web_search.register(executor)
-    return Tools(launcher, volume, reminders, power, web_search)
+    memory = MemoryManager(db_path, audit)
+    memory.register(executor)
+    return Tools(launcher, volume, reminders, power, web_search, memory)

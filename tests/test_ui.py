@@ -259,4 +259,4 @@ def test_every_registry_action_has_a_handler(make_controller):
 
     controller, _, _ = make_controller([])
     missing = set(ACTION_REGISTRY) - set(controller.services.executor._handlers)
-    assert missing == {"remember"}  # memory arrives in Phase 7
+    assert missing == set()
