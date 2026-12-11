@@ -252,3 +252,11 @@ def test_banner_cancel_button(make_controller):
     QTest.mouseClick(window.power_cancel, Qt.MouseButton.LeftButton)
     assert power.backend.calls == ["restart", "abort"]
     window.close()
+
+
+def test_every_registry_action_has_a_handler(make_controller):
+    from jarvis.security.action_validator import ACTION_REGISTRY
+
+    controller, _, _ = make_controller([])
+    missing = set(ACTION_REGISTRY) - set(controller.services.executor._handlers)
+    assert missing == {"remember"}  # memory arrives in Phase 7

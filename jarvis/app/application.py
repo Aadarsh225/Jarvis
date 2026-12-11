@@ -77,7 +77,9 @@ def build_services(
     validator = ActionValidator(permissions, allowlist, audit)
     confirmations = ConfirmationManager(audit=audit)
     executor = ToolExecutor(audit)
-    tools = register_default_tools(executor, allowlist, audit, **({"db_path": db_path} if db_path else {}))
+    tools = register_default_tools(
+        executor, allowlist, audit, **({"db_path": db_path} if db_path else {}), search_url=policy.search_url
+    )
     ai_settings = AISettings.from_env()
     voice_settings = VoiceSettings.from_env()
     provider = provider or ClaudeProvider(ai_settings)

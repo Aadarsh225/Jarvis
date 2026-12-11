@@ -11,6 +11,7 @@ from jarvis.tools.application_launcher import ApplicationLauncher
 from jarvis.tools.executor import ToolExecutor
 from jarvis.tools.reminders import ReminderManager
 from jarvis.tools.system_control import PowerControl, VolumeControl
+from jarvis.tools.web_search import DEFAULT_TEMPLATE, WebSearch
 
 
 @dataclass
@@ -19,13 +20,18 @@ class Tools:
     volume: VolumeControl
     reminders: ReminderManager
     power: PowerControl
+    web_search: WebSearch
 
 
 JARVIS_DB = DATA_DIR / "jarvis.db"
 
 
 def register_default_tools(
-    executor: ToolExecutor, allowlist: ApplicationAllowlist, audit: AuditLogger, db_path=JARVIS_DB
+    executor: ToolExecutor,
+    allowlist: ApplicationAllowlist,
+    audit: AuditLogger,
+    db_path=JARVIS_DB,
+    search_url: str = DEFAULT_TEMPLATE,
 ) -> Tools:
     launcher = ApplicationLauncher(allowlist, audit)
     launcher.register(executor)
@@ -35,4 +41,6 @@ def register_default_tools(
     reminders.register(executor)
     power = PowerControl(audit=audit)
     power.register(executor)
-    return Tools(launcher=launcher, volume=volume, reminders=reminders, power=power)
+    web_search = WebSearch(search_url, audit)
+    web_search.register(executor)
+    return Tools(launcher, volume, reminders, power, web_search)
