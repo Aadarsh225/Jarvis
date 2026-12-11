@@ -1,6 +1,11 @@
 # Runtime
-anthropic>=2.20,<3     # Claude API
-PySide6>=6.12,<7       # desktop UI
+anthropic>=2.20,<3        # Claude API
+PySide6>=6.12,<7          # desktop UI
+faster-whisper>=1.2,<2    # offline speech-to-text (also installs PyAV, used to decode TTS audio)
+sounddevice>=0.5,<1       # microphone input and audio playback
+edge-tts>=7.4,<8          # natural neural voices (sends reply text to Microsoft TTS)
+pyttsx3>=2.99,<3          # offline Windows voices (fallback)
+numpy>=2
 
 # Development
 pytest>=8

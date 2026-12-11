@@ -63,6 +63,32 @@ class AISettings:
         return cls(model=model, effort=effort)
 
 
+MODELS_DIR = DATA_DIR / "models"
+
+
+@dataclass(frozen=True)
+class VoiceSettings:
+    wake_phrases: tuple[str, ...] = ("hey jarvis", "hi jarvis", "ok jarvis", "okay jarvis", "jarvis")
+    stt_model: str = "base.en"  # faster-whisper model, runs offline
+    tts_voice: str = "en-GB-RyanNeural"  # edge-tts neural voice
+    tts_engine: str = "edge"  # "edge" (natural, online) or "offline" (Windows voices)
+
+    @classmethod
+    def from_env(cls) -> "VoiceSettings":
+        defaults = cls()
+        wake = os.environ.get("JARVIS_WAKE_WORD", "").strip().lower()
+        phrases = defaults.wake_phrases
+        if wake:
+            phrases = (wake,) + tuple(p for p in phrases if p != wake)
+        engine = os.environ.get("JARVIS_TTS_ENGINE", "").strip().lower()
+        return cls(
+            wake_phrases=phrases,
+            stt_model=os.environ.get("JARVIS_STT_MODEL", "").strip() or defaults.stt_model,
+            tts_voice=os.environ.get("JARVIS_TTS_VOICE", "").strip() or defaults.tts_voice,
+            tts_engine=engine if engine in ("edge", "offline") else defaults.tts_engine,
+        )
+
+
 def _read_json(path: Path) -> dict[str, Any]:
     if not path.exists():
         return {}
