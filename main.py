@@ -12,7 +12,7 @@ def main() -> int:
 
     from jarvis.ui.styles import STYLESHEET
 
-    app = QApplication(sys.argv)
+    app = QApplication.instance() or QApplication(sys.argv)
     app.setApplicationName("JARVIS")
     app.setStyleSheet(STYLESHEET)  # theme every window, dialog and message box
 
