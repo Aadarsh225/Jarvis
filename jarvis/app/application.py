@@ -13,6 +13,8 @@ these paths.
 from __future__ import annotations
 
 import threading
+import time
+from collections import deque
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -38,10 +40,14 @@ from jarvis.voice.listener import ListenerStatus, ListenMode, VoiceListener
 from jarvis.voice.microphone import Microphone, MicState
 from jarvis.voice.speech_to_text import SpeechToText
 from jarvis.voice.text_to_speech import TextToSpeech
-from jarvis.voice.wake_word import is_power_cancel, match_confirmation
+from jarvis.voice.wake_word import CONFIRMATION_PHRASES, _canonical, is_power_cancel, match_confirmation
 
 AUDIT_LOG = DATA_DIR / "audit.log"
 VOICE_CONFIRM_WINDOW_S = 30.0
+# Spoken confirmations are refused while JARVIS talks, for this long afterwards,
+# and if JARVIS itself said the phrase recently, so it can't confirm by hearing itself.
+VOICE_CONFIRM_COOLDOWN_S = 1.5
+SELF_SPEECH_MEMORY_S = 180.0
 
 
 @dataclass
@@ -121,6 +127,11 @@ class JarvisController(QObject):
         self.busy = False
         self.speaking = False
         self.voice_output = True
+        self._speak_count = 0
+        self._last_speech_end = float("-inf")
+        self._recent_speech: deque[tuple[float, str]] = deque(maxlen=50)
+        self.voice_confirm_cooldown_s = VOICE_CONFIRM_COOLDOWN_S
+        self._clock = time.monotonic
         self._deliver.connect(lambda callback, result: callback(result))
         self._voice_command.connect(lambda text: self.submit_text(text, source="voice"))
 
@@ -199,6 +210,13 @@ class JarvisController(QObject):
             verdict = match_confirmation(text, pending.action)
             if verdict == "confirm":
                 self.message_added.emit("user", text)
+                blocked = self._voice_confirmation_blocked(pending.action)
+                if blocked:
+                    self.services.audit.record("voice_confirmation_refused", action=pending.action, reason=blocked)
+                    self.message_added.emit(
+                        "system", f"Spoken confirmation ignored ({blocked}). Use the on-screen button or say it again."
+                    )
+                    return True
                 self._confirm(pending.confirmation_id, TrustedChannel.VOICE_VERIFIED)
                 return True
             if verdict == "cancel":
@@ -206,6 +224,19 @@ class JarvisController(QObject):
                 self.cancel_confirmation(pending.confirmation_id)
                 return True
         return False
+
+    def _voice_confirmation_blocked(self, action: str) -> str | None:
+        """Reason a spoken confirmation must be refused, or None."""
+        now = self._clock()
+        if self._speak_count > 0:
+            return "I was still speaking"
+        if now - self._last_speech_end < self.voice_confirm_cooldown_s:
+            return "I had only just finished speaking"
+        phrases = [_canonical(p) for p in CONFIRMATION_PHRASES.get(action, ())]
+        for spoken_at, spoken in self._recent_speech:
+            if now - spoken_at <= SELF_SPEECH_MEMORY_S and any(p in spoken for p in phrases):
+                return "I said that phrase myself a moment ago"
+        return None
 
     def _confirm(self, confirmation_id: str, channel: TrustedChannel) -> None:
         s = self.services
@@ -229,13 +260,20 @@ class JarvisController(QObject):
     def speak(self, text: str) -> None:
         if not self.voice_output or not text:
             return
+        self._speak_count += 1
+        self._recent_speech.append((self._clock(), _canonical(text)))
         self.speaking = True
         self.listener.suspend()
         self.activity_changed.emit("speaking")
 
         def finished(_: Any) -> None:
-            self.speaking = False
-            self.listener.resume()
+            # Several utterances can overlap (reply + reminder): resume the mic only
+            # when the last one has finished.
+            self._speak_count = max(0, self._speak_count - 1)
+            if self._speak_count == 0:
+                self.speaking = False
+                self._last_speech_end = self._clock()
+                self.listener.resume()
             self.activity_changed.emit(self._idle_activity())
 
         self._run(lambda: self.services.tts.speak(text), finished)

@@ -23,7 +23,10 @@ from jarvis.audit.audit_logger import AuditLogger, NullAuditLogger
 from jarvis.security.application_allowlist import ApplicationAllowlist, denial_reason
 from jarvis.tools.executor import ToolExecutionError, ToolExecutor
 
-_SECRET_ENV = re.compile(r"(?i)(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|ANTHROPIC|^JARVIS_)")
+_SECRET_ENV = re.compile(
+    r"(?i)(KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD|CREDENTIAL|ANTHROPIC|^JARVIS_|URI|URL|CONN|AUTH|DSN"
+    r"|(^|_)PAT(_|$)|DATABASE|MONGO|POSTGRES|PG(HOST|USER|PASSWORD|DATABASE|PASSFILE|SERVICE))"
+)
 
 
 def sanitized_environment(env: dict[str, str] | None = None) -> dict[str, str]:
@@ -75,7 +78,7 @@ class ApplicationLauncher:
         self._launched: dict[str, list[Any]] = {}
 
     def launch(self, params: dict[str, Any]) -> str:
-        entry = self.allowlist.resolve(params["app"])
+        entry = self.allowlist.get(params["app"])  # validated id, not a name
         if entry is None:
             raise ToolExecutionError("that application is not approved")
         resolved = self._realpath(entry.path)
@@ -103,7 +106,7 @@ class ApplicationLauncher:
         return f"Opened {entry.name}."
 
     def close(self, params: dict[str, Any]) -> str:
-        entry = self.allowlist.resolve(params["app"])
+        entry = self.allowlist.get(params["app"])
         if entry is None:
             raise ToolExecutionError("that application is not approved")
         processes = [p for p in self._launched.get(entry.app_id, []) if p.poll() is None]

@@ -19,6 +19,7 @@ validator never grants confirmation itself; see confirmation_manager.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
@@ -116,7 +117,17 @@ _FORBIDDEN_NAME = re.compile(
     r"defender|antivirus|read_file|write_file|list_dir|browse_files)"
 )
 
-_CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+# Control, format (zero-width, bidi override), line and paragraph separator characters.
+_INVISIBLE_CATEGORIES = {"Cc", "Cf", "Zl", "Zp", "Co", "Cs"}
+
+
+def normalize_text(value: str) -> str:
+    """NFKC-normalise and collapse whitespace: the exact text that is shown and stored."""
+    return " ".join(unicodedata.normalize("NFKC", value).split())
+
+
+def has_invisible_characters(value: str) -> bool:
+    return any(unicodedata.category(ch) in _INVISIBLE_CATEGORIES for ch in value)
 _FORBIDDEN_CONTENT: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("a database connection string",
      re.compile(r"(?i)\b(postgres(ql)?|mongodb(\+srv)?|mysql|mssql|redis|jdbc:[a-z]+)://")),
@@ -195,7 +206,7 @@ class ActionValidator:
             if error:
                 return ValidationResult(False, error, action)
             value = params[name]
-            clean[name] = value.strip() if isinstance(value, str) else value
+            clean[name] = normalize_text(value) if isinstance(value, str) else value
 
         if action in ("launch_app", "close_app"):
             entry = self.allowlist.resolve(clean["app"])
@@ -216,15 +227,15 @@ class ActionValidator:
         if type(value) is not spec.type:
             return f"parameter '{name}' must be {spec.type.__name__}"
         if spec.type is str:
-            stripped = value.strip()
+            if has_invisible_characters(value):
+                return f"parameter '{name}' contains control or invisible characters"
+            stripped = normalize_text(value)
             if not (spec.min_len <= len(stripped) <= spec.max_len):
                 return f"parameter '{name}' must be {spec.min_len}-{spec.max_len} characters"
-            if _CONTROL_CHARS.search(value):
-                return f"parameter '{name}' contains control characters"
             if spec.choices is not None and stripped.lower() not in spec.choices:
                 return f"parameter '{name}' must be one of {list(spec.choices)}"
             for label, pattern in _FORBIDDEN_CONTENT:
-                if pattern.search(value):
+                if pattern.search(stripped):
                     return f"parameter '{name}' contains {label}"
         if spec.type is int:
             if spec.minimum is not None and value < spec.minimum:

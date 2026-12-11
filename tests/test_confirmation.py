@@ -80,9 +80,27 @@ def test_cancelled_confirmation_cannot_be_used(manager):
 
 def test_cancel_all(manager):
     manager.request("shutdown_computer", {}, "a")
-    manager.request("restart_computer", {}, "b")
-    assert manager.cancel_all() == 2
+    assert manager.cancel_all() == 1
     assert manager.pending() == []
+
+
+def test_only_one_pending_confirmation_at_a_time(manager, clock):
+    first = manager.request("remember", {"fact": "a"}, "a")
+    with pytest.raises(ConfirmationError, match="already waiting"):
+        manager.request("remember", {"fact": "b"}, "b")
+    manager.cancel(first.confirmation_id)
+    manager.request("remember", {"fact": "b"}, "b")  # allowed once the first is resolved
+
+
+def test_expired_pending_does_not_block_new_requests(manager, clock):
+    manager.request("shutdown_computer", {}, "a")
+    clock.now += 61
+    manager.request("restart_computer", {}, "b")
+
+
+def test_summary_not_written_to_audit_log(manager, audit):
+    manager.request("remember", {"fact": "I am allergic to peanuts"}, 'Remember this fact: "I am allergic to peanuts"')
+    assert "peanuts" not in str(audit.entries)
 
 
 def test_stored_params_cannot_be_tampered(manager):
@@ -96,7 +114,11 @@ def test_stored_params_cannot_be_tampered(manager):
 
 
 def test_ids_are_unguessable(manager):
-    ids = {manager.request("x", {}, "x").confirmation_id for _ in range(50)}
+    ids = set()
+    for _ in range(50):
+        pending = manager.request("x", {}, "x")
+        ids.add(pending.confirmation_id)
+        manager.cancel(pending.confirmation_id)
     assert len(ids) == 50
     assert all(len(i) >= 20 for i in ids)
 

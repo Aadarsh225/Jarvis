@@ -64,6 +64,8 @@ class ConfirmationManager:
         self._lock = threading.Lock()
 
     def request(self, action: str, params: Mapping[str, Any], summary: str) -> PendingConfirmation:
+        """Register a pending confirmation. Only one may wait at a time, so the dialog
+        the user sees and the action a voice confirmation approves can't diverge."""
         now = self._clock()
         pending = PendingConfirmation(
             confirmation_id=secrets.token_urlsafe(16),
@@ -73,10 +75,12 @@ class ConfirmationManager:
             expires_at=now + self.ttl,
             created_at=now,
         )
-        with self._lock:
+        with self._lock:  # check and insert atomically
             self._purge_expired(now)
+            if self._pending:
+                raise ConfirmationError("another action is already waiting for confirmation")
             self._pending[pending.confirmation_id] = pending
-        self.audit.record("confirmation_requested", action=action, summary=summary)
+        self.audit.record("confirmation_requested", action=action)  # summary may hold memory text
         return pending
 
     def confirm(self, confirmation_id: str, channel: TrustedChannel) -> PendingConfirmation:

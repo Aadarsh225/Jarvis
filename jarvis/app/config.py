@@ -34,6 +34,21 @@ DEFAULT_MODEL = "claude-opus-5-5"
 VALID_EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
 
+# Secrets read from .env are kept here, never in os.environ, so child processes
+# (browser, launched apps, shutdown.exe) can't inherit them.
+_SECRET_NAMES = ("ANTHROPIC_API_KEY",)
+_secrets: dict[str, str] = {}
+
+
+def take_api_key() -> str | None:
+    """Return the Anthropic API key and remove it from the process environment."""
+    key = _secrets.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_API_KEY") or None
+    os.environ.pop("ANTHROPIC_API_KEY", None)
+    if key:
+        _secrets["ANTHROPIC_API_KEY"] = key
+    return key
+
+
 def load_dotenv(path: Path = ENV_FILE) -> None:
     """Minimal .env loader: KEY=VALUE lines. Never overrides existing variables."""
     if not path.exists():
@@ -44,7 +59,9 @@ def load_dotenv(path: Path = ENV_FILE) -> None:
             continue
         key, value = line.split("=", 1)
         key, value = key.strip(), value.strip().strip('"').strip("'")
-        if key and value and key not in os.environ:
+        if key in _SECRET_NAMES:
+            _secrets.setdefault(key, value)
+        elif key and value and key not in os.environ:
             os.environ[key] = value
 
 

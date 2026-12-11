@@ -14,7 +14,7 @@ def running_as_admin() -> bool:
 
             return bool(ctypes.windll.shell32.IsUserAnAdmin())
         except Exception:
-            return False  # cannot determine; elevated APIs are never used anyway
+            return True  # can't tell: fail closed and refuse to start
     return hasattr(os, "geteuid") and os.geteuid() == 0
 
 

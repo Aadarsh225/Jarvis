@@ -45,7 +45,9 @@ _SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"(?i)\b(postgres(?:ql)?|mongodb(?:\+srv)?|mysql|redis)://\S+"), REDACTED),
 ]
 
-_SENSITIVE_ENV_NAME = re.compile(r"(?i)(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL)")
+_SENSITIVE_ENV_NAME = re.compile(
+    r"(?i)(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|URI|CONN|DSN|AUTH|(^|_)PAT(_|$)|DATABASE_URL)"
+)
 
 
 def _secrets_from_environment() -> set[str]:

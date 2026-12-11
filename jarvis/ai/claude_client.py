@@ -16,7 +16,7 @@ from typing import Any
 import anthropic
 
 from jarvis.ai.provider import AIProviderError, AssistantTurn, ToolCall, ToolResult
-from jarvis.app.config import AISettings
+from jarvis.app.config import AISettings, take_api_key
 from jarvis.security.action_validator import ACTION_REGISTRY
 
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
@@ -72,8 +72,10 @@ class ClaudeProvider:
             self._client = client
         else:
             try:
+                key = take_api_key()  # also removes it from os.environ
+                kwargs = {"api_key": key} if key else {}
                 self._client = anthropic.Anthropic(
-                    timeout=self.settings.timeout_seconds, max_retries=2
+                    timeout=self.settings.timeout_seconds, max_retries=2, **kwargs
                 )
             except Exception:  # missing credentials etc.
                 self._client = None

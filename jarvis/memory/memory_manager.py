@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from jarvis.audit.audit_logger import AuditLogger, NullAuditLogger
+from jarvis.security.action_validator import normalize_text
 from jarvis.security.content_policy import memory_refusal_reason
 from jarvis.tools.executor import ToolExecutionError, ToolExecutor
 
@@ -58,7 +59,7 @@ class MemoryManager:
         return self.texts() if self.use_in_conversations else []
 
     def add(self, text: str) -> MemoryFact:
-        text = " ".join((text or "").split())
+        text = normalize_text(text or "")  # identical to what the dialog showed
         if not text:
             raise ToolExecutionError("there's nothing to remember")
         if len(text) > MAX_FACT_LENGTH:

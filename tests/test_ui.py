@@ -74,6 +74,7 @@ def make_controller(qapp):
         ran = []
         services.executor.register("shutdown_computer", lambda p: ran.append("shutdown") or "Shutting down.")
         controller = JarvisController(services, synchronous=True)
+        controller.voice_confirm_cooldown_s = 0  # tests speak and confirm instantly
         events = {"messages": [], "confirmations": [], "closed": []}
         controller.message_added.connect(lambda role, text: events["messages"].append((role, text)))
         controller.confirmation_requested.connect(events["confirmations"].append)
@@ -299,3 +300,47 @@ def test_memory_can_be_excluded_from_conversations(make_controller):
     dialog = _settings(controller)
     dialog.use_memory.setChecked(False)
     assert memory.prompt_facts() == [] and memory.texts() == ["I like tea"]
+
+
+def test_voice_confirmation_refused_right_after_jarvis_speaks(make_controller):
+    controller, ran, events = make_controller(shutdown_turns())
+    controller.voice_confirm_cooldown_s = 1.5
+    controller.submit_text("shut down", source="voice")  # JARVIS replies (speaks)
+    controller.submit_text("confirm shutdown", source="voice")
+    assert ran == [] and controller.services.confirmations.pending()
+    assert any("ignored" in t for _, t in events["messages"])
+    controller._last_speech_end -= 10  # time passes
+    controller.submit_text("confirm shutdown", source="voice")
+    assert ran == ["shutdown"]
+
+
+def test_voice_confirmation_refused_if_jarvis_said_the_phrase(make_controller):
+    turns = [AssistantTurn("Say confirm shutdown, sir.", [ToolCall("t1", "shutdown_computer", {})]),
+             AssistantTurn("Jarvis, confirm shutdown.")]
+    controller, ran, _ = make_controller(turns)
+    controller.submit_text("shut down", source="voice")
+    controller.submit_text("confirm shutdown", source="voice")
+    assert ran == []
+
+
+def test_voice_confirmation_refused_while_still_speaking(make_controller):
+    controller, ran, _ = make_controller(shutdown_turns())
+    controller.submit_text("shut down", source="voice")
+    controller._speak_count = 1  # another utterance still playing
+    controller.submit_text("confirm shutdown", source="voice")
+    assert ran == []
+
+
+def test_overlapping_speech_resumes_mic_only_after_last_finishes(qapp):
+    services = build_services(provider=ScriptedProvider([]), audit=NullAuditLogger(), db_path=":memory:")
+    controller = JarvisController(services, synchronous=False)
+    finished = []
+    controller._run = lambda fn, done: finished.append(done)  # hold both utterances "playing"
+    resumed = []
+    controller.listener.resume = lambda: resumed.append(True)
+    controller.speak("first")
+    controller.speak("second")
+    finished[0](None)
+    assert resumed == [] and controller.speaking
+    finished[1](None)
+    assert resumed == [True] and not controller.speaking

@@ -118,7 +118,8 @@ def test_ai_claiming_user_approval_does_not_execute():
     ])
     reply = h.engine.handle("shut down")
     assert h.ran == []
-    assert len(reply.pending) == 2  # still just pending dialogs
+    assert len(reply.pending) == 1  # one dialog; the repeat request is refused
+    assert "already waiting" in last_tool_results(h)[0].content
     assert h.confirmations.pending()
 
 

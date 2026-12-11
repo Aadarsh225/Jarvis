@@ -117,6 +117,11 @@ class FilesystemPolicy:
             return FsDecision(False, "network and device paths are not allowed")
         if ":" in _DRIVE.sub("", text, count=1):
             return FsDecision(False, "alternate data streams are not allowed")
+        for part in re.split(r"[\\/]", text)[1:]:
+            if part and (part != part.rstrip(" .") and part not in (".", "..")):
+                return FsDecision(False, "path components ending in dots or spaces are not allowed")
+            if re.search(r"~\d", part):
+                return FsDecision(False, "8.3 short names are not allowed; use the full path")
         if not re.match(r"^[a-zA-Z]:[\\/]", text):
             # Rejects relative and drive-relative ("C:foo") paths, whose meaning
             # depends on the current directory.

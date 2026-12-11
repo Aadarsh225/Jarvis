@@ -7,6 +7,7 @@ save a password) and again when saving.
 from __future__ import annotations
 
 import re
+import unicodedata
 
 _RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("passwords or PINs", re.compile(r"(?i)\b(password|passcode|passwd|pass phrase|passphrase|pin( code| number)?|otp|one[- ]time code|2fa|mfa)\b")),
@@ -20,7 +21,11 @@ _RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
 
 def memory_refusal_reason(fact: str) -> str | None:
     """Why a fact may not be stored, or None if it looks fine."""
+    # Normalise and drop invisible characters so "pass\u200bword" or full-width
+    # letters can't slip past the patterns.
+    text = unicodedata.normalize("NFKC", fact)
+    text = "".join(ch for ch in text if unicodedata.category(ch) not in ("Cf", "Cc", "Co"))
     for label, pattern in _RULES:
-        if pattern.search(fact):
+        if pattern.search(text):
             return f"I don't store {label} in memory"
     return None

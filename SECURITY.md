@@ -14,6 +14,16 @@ This file describes what is enforced, where, and the known limits.
 | Confirmation | `jarvis/security/confirmation_manager.py` | Shutdown, restart, sleep and memory writes need a single-use, expiring confirmation from a trusted UI/voice channel. |
 | Audit log | `jarvis/audit/audit_logger.py` | Every decision is logged to `data/audit.log` after redacting keys, passwords and connection strings. |
 
+## Additional hardening (from the independent security review)
+
+- **One confirmation at a time.** A second sensitive request while a dialog is open is refused, so the dialog you read and the action you approve can't differ.
+- **JARVIS can't confirm by hearing itself.** Spoken confirmations are refused while it is talking, for 1.5 s afterwards, and if it said that phrase itself in the last 3 minutes. Overlapping speech keeps the mic suspended until the last utterance ends.
+- **What you see is what's stored.** Text parameters are Unicode-normalised (NFKC) and whitespace-collapsed before display and storage. Control, zero-width and bidi-override characters are rejected.
+- **The API key isn't in the environment.** It is read once, passed directly to the SDK, and removed from the process environment, so the browser, launched apps and `shutdown.exe` can't inherit it. Launched programs also lose connection-string and token variables (`DATABASE_URL`, `*_URI`, `*_PAT`, `PG*`, ...).
+- **Per-request limits:** at most 1 web search, 3 reminders and 3 app launches per message.
+- **The audit log never contains memory text.** Confirmation summaries are not logged.
+- **Admin check fails closed.** If JARVIS can't tell whether it is elevated, it refuses to start.
+
 ## Database protection
 
 - The project contains no database drivers. A test fails if `psycopg`, `pymongo`, `sqlalchemy` or similar are ever imported.
@@ -52,6 +62,9 @@ prove that no operating-system bypass exists.
   refused anyway.
 - **Voice confirmation** depends on speech-recognition accuracy. Power
   actions always also show an on-screen dialog with a Cancel button.
-- **Web search** sends your query text to the configured search engine.
+- **Web search** sends the query text to the configured search engine (DuckDuckGo by default) without asking first. A misbehaving model could put conversation text into a query. This is limited to one search per message, and the query is visible in the browser and the reply.
+- **Reminders** are stored without confirmation (up to 50, 200 characters each). Their text is marked as data when read back to the model. Treat reminder text as untrusted.
+- **Natural voice (edge-tts)** sends JARVIS's reply and reminder text, not your audio, to Microsoft's speech service. Set `JARVIS_TTS_ENGINE=offline` to keep speech fully local.
+- **No file-reading tool exists yet.** `FilesystemPolicy` is in place for future use. Any future file tool must open the file first and check the final path of the open handle, to avoid time-of-check/time-of-use races.
 - **Claude API**: messages you send are processed by Anthropic. JARVIS never
   attaches local files, but anything you *say or type* is sent.

@@ -44,7 +44,9 @@ DENIED_EXECUTABLES: frozenset[str] = frozenset(
         "secpol.msc", "services.msc", "compmgmt.msc", "diskpart.exe", "format.com",
         "bcdedit.exe", "vssadmin.exe", "takeown.exe", "icacls.exe", "runas.exe",
         "curl.exe", "ftp.exe", "tftp.exe", "ssh.exe", "scp.exe", "telnet.exe",
-        "nmap.exe", "explorer.exe",
+        "nmap.exe", "explorer.exe", "windowsterminal.exe", "mstsc.exe", "msbuild.exe",
+        "forfiles.exe", "hh.exe", "cmstp.exe", "installutil.exe", "regasm.exe", "regsvcs.exe",
+        "odbcconf.exe", "pcalua.exe", "scriptrunner.exe", "msdt.exe", "bash", "wscript", "cscript",
     }
 )
 
@@ -122,9 +124,13 @@ class ApplicationAllowlist:
             raise AllowlistError(f"forbidden application: {reason}")
 
         entry = AppEntry(app_id, name, path, tuple(_normalize(a) for a in aliases))
+        keys = {_normalize(k) for k in (app_id, name, *entry.aliases)}
+        clashes = sorted(k for k in keys if k in self._lookup)
+        if clashes:
+            raise AllowlistError(f"name or alias already used by another app: {', '.join(clashes)}")
         self._entries[app_id] = entry
-        for key in (app_id, _normalize(name), *entry.aliases):
-            self._lookup.setdefault(_normalize(key), app_id)
+        for key in keys:
+            self._lookup[key] = app_id
 
     def resolve(self, requested: str) -> AppEntry | None:
         """Exact id/name/alias match only. Never interprets input as a path."""
@@ -134,6 +140,10 @@ class ApplicationAllowlist:
             return None
         app_id = self._lookup.get(_normalize(requested))
         return self._entries.get(app_id) if app_id else None
+
+    def get(self, app_id: str) -> AppEntry | None:
+        """Exact lookup by id (used after validation has resolved the name)."""
+        return self._entries.get(app_id) if isinstance(app_id, str) else None
 
     def entries(self) -> list[AppEntry]:
         return list(self._entries.values())

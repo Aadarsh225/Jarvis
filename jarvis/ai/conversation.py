@@ -19,13 +19,15 @@ from jarvis.ai.provider import AIProvider, AIProviderError, ToolCall, ToolResult
 from jarvis.ai.prompts import build_system_prompt
 from jarvis.audit.audit_logger import AuditLogger, NullAuditLogger
 from jarvis.security.action_validator import ActionValidator, RequestSource, ToolRequest
-from jarvis.security.confirmation_manager import PendingConfirmation
+from jarvis.security.confirmation_manager import ConfirmationError, PendingConfirmation
 from jarvis.tools.executor import ToolExecutionError, ToolExecutor, describe_action
 
 RequestConfirmation = Callable[[str, Mapping[str, Any], str], PendingConfirmation]
 
 MAX_TOOL_ROUNDS = 5
 MAX_HISTORY_MESSAGES = 80
+# Limits per user message, so one turn can't spray data out or flood reminders.
+PER_TURN_LIMITS = {"web_search": 1, "set_reminder": 3, "launch_app": 3}
 
 
 @dataclass
@@ -74,6 +76,7 @@ class ConversationEngine:
         system = build_system_prompt(self._memories())
         reply = EngineReply("")
         texts: list[str] = []
+        self._turn_counts: dict[str, int] = {}
 
         try:
             for _ in range(MAX_TOOL_ROUNDS):
@@ -105,10 +108,23 @@ class ConversationEngine:
                 f"DENIED by the JARVIS security policy: {result.reason}. Do not retry or work around this.",
                 is_error=True,
             )
+        limit = PER_TURN_LIMITS.get(result.action)
+        used = self._turn_counts.get(result.action, 0)
+        if limit is not None and used >= limit:
+            return ToolResult(call.call_id, f"DENIED: at most {limit} {result.action} per request.", is_error=True)
+        self._turn_counts[result.action] = used + 1
         if result.requires_confirmation:
-            pending = self._request_confirmation(
-                result.action, result.params, describe_action(result.action, result.params)
-            )
+            try:
+                pending = self._request_confirmation(
+                    result.action, result.params, describe_action(result.action, result.params)
+                )
+            except ConfirmationError:
+                return ToolResult(
+                    call.call_id,
+                    "DENIED: another action is already waiting for the user's confirmation. "
+                    "Ask the user to answer that first.",
+                    is_error=True,
+                )
             reply.pending.append(pending)
             return ToolResult(
                 call.call_id,
