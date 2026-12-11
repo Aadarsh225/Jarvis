@@ -85,7 +85,7 @@ def build_services(
     provider = provider or ClaudeProvider(ai_settings)
     engine = ConversationEngine(
         provider, validator, executor, confirmations.request, build_tool_definitions(), audit,
-        memories_provider=tools.memory.texts,
+        memories_provider=tools.memory.prompt_facts,
     )
     audit.record("app_started", model=ai_settings.model)
     return Services(

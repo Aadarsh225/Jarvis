@@ -260,3 +260,42 @@ def test_every_registry_action_has_a_handler(make_controller):
     controller, _, _ = make_controller([])
     missing = set(ACTION_REGISTRY) - set(controller.services.executor._handlers)
     assert missing == set()
+
+
+def _settings(controller):
+    from jarvis.ui.settings_dialog import SettingsDialog
+
+    return SettingsDialog(controller)
+
+
+def test_memory_tab_lists_and_deletes(make_controller):
+    controller, _, _ = make_controller([])
+    memory = controller.services.tools.memory
+    a = memory.add("I prefer dark mode")
+    memory.add("I like tea")
+    dialog = _settings(controller)
+    assert dialog.memory_list.count() == 2
+    dialog.memory_list.item(0).setSelected(True)
+    dialog._delete_selected_memories()
+    assert memory.texts() == ["I like tea"] and a.fact_id not in [f.fact_id for f in memory.list()]
+
+
+def test_delete_all_requires_yes(make_controller):
+    controller, _, _ = make_controller([])
+    memory = controller.services.tools.memory
+    memory.add("I like tea")
+    dialog = _settings(controller)
+    dialog._delete_all_memories(ask=lambda: False)
+    assert memory.texts() == ["I like tea"]
+    dialog._delete_all_memories(ask=lambda: True)
+    assert memory.texts() == []
+    assert not dialog.delete_all.isEnabled()
+
+
+def test_memory_can_be_excluded_from_conversations(make_controller):
+    controller, _, _ = make_controller([])
+    memory = controller.services.tools.memory
+    memory.add("I like tea")
+    dialog = _settings(controller)
+    dialog.use_memory.setChecked(False)
+    assert memory.prompt_facts() == [] and memory.texts() == ["I like tea"]

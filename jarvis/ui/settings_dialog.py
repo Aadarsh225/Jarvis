@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QCheckBox, QDialog, QHBoxLayout, QLabel, QListWidget, QPushButton, QTabWidget, QVBoxLayout, QWidget,
+    QAbstractItemView, QCheckBox, QDialog, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMessageBox,
+    QPushButton, QTabWidget, QVBoxLayout, QWidget,
 )
 
 from jarvis.app.application import AUDIT_LOG, JarvisController
@@ -54,6 +55,7 @@ class SettingsDialog(QDialog):
         tabs = QTabWidget()
         tabs.addTab(self._general_tab(), "General")
         tabs.addTab(self._permissions_tab(), "Permissions")
+        tabs.addTab(self._memory_tab(), "Memory")
         tabs.addTab(self._apps_tab(), "Applications")
         tabs.addTab(self._privacy_tab(), "Privacy")
 
@@ -113,6 +115,67 @@ class SettingsDialog(QDialog):
             layout.addWidget(box)
         layout.addStretch(1)
         return page
+
+    def _memory_tab(self) -> QWidget:
+        memory = self.controller.services.tools.memory
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.addWidget(_note(
+            "Facts you approved for JARVIS to remember. They are stored only on this PC "
+            "and sent to Claude as context. Conversation history is never saved to disk."
+        ))
+        self.use_memory = QCheckBox("Use saved memories in conversations")
+        self.use_memory.setChecked(memory.use_in_conversations)
+        self.use_memory.toggled.connect(lambda on: setattr(memory, "use_in_conversations", on))
+        layout.addWidget(self.use_memory)
+        self.memory_list = QListWidget()
+        self.memory_list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        layout.addWidget(self.memory_list, 1)
+        self.delete_selected = QPushButton("Delete selected")
+        self.delete_selected.clicked.connect(self._delete_selected_memories)
+        self.delete_all = QPushButton("Delete all memories")
+        self.delete_all.setObjectName("Danger")
+        self.delete_all.clicked.connect(self._delete_all_memories)
+        row = QHBoxLayout()
+        row.addWidget(self.delete_selected)
+        row.addStretch(1)
+        row.addWidget(self.delete_all)
+        layout.addLayout(row)
+        self._reload_memories()
+        return page
+
+    def _reload_memories(self) -> None:
+        self.memory_list.clear()
+        facts = self.controller.services.tools.memory.list()
+        for fact in facts:
+            item = QListWidgetItem(fact.text)
+            item.setData(Qt.ItemDataRole.UserRole, fact.fact_id)
+            self.memory_list.addItem(item)
+        if not facts:
+            empty = QListWidgetItem("No memories saved. Say \"remember that ...\" to add one.")
+            empty.setFlags(Qt.ItemFlag.NoItemFlags)
+            self.memory_list.addItem(empty)
+        self.delete_selected.setEnabled(bool(facts))
+        self.delete_all.setEnabled(bool(facts))
+
+    def _delete_selected_memories(self) -> None:
+        memory = self.controller.services.tools.memory
+        for item in self.memory_list.selectedItems():
+            fact_id = item.data(Qt.ItemDataRole.UserRole)
+            if fact_id is not None:
+                memory.delete(fact_id)
+        self._reload_memories()
+
+    def _delete_all_memories(self, _checked: bool = False, ask=None) -> None:
+        ask = ask or (lambda: QMessageBox.question(
+            self, "Delete all memories",
+            "Permanently delete everything JARVIS remembers? This can't be undone.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        ) == QMessageBox.StandardButton.Yes)
+        if ask():
+            self.controller.services.tools.memory.clear()
+            self._reload_memories()
 
     def _apps_tab(self) -> QWidget:
         allowlist = self.controller.services.allowlist

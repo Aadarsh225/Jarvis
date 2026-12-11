@@ -10,8 +10,11 @@ def main() -> int:
 
     from jarvis.app.security_checks import ADMIN_REFUSAL, running_as_admin
 
+    from jarvis.ui.styles import STYLESHEET
+
     app = QApplication(sys.argv)
     app.setApplicationName("JARVIS")
+    app.setStyleSheet(STYLESHEET)  # theme every window, dialog and message box
 
     if running_as_admin():
         QMessageBox.critical(None, "JARVIS", ADMIN_REFUSAL)

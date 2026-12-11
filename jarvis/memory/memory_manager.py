@@ -51,6 +51,11 @@ class MemoryManager:
             " id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL UNIQUE, created_at REAL NOT NULL)"
         )
         self._db.commit()
+        self.use_in_conversations = True
+
+    def prompt_facts(self) -> list[str]:
+        """Facts to include in the AI prompt (none if the user switched this off)."""
+        return self.texts() if self.use_in_conversations else []
 
     def add(self, text: str) -> MemoryFact:
         text = " ".join((text or "").split())
