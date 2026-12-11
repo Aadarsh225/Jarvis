@@ -1,0 +1,57 @@
+# JARVIS security model
+
+JARVIS follows one rule: **a capable assistant with limited permissions.**
+This file describes what is enforced, where, and the known limits.
+
+## Layers
+
+| Layer | Module | Enforces |
+|---|---|---|
+| Action registry and validator | `jarvis/security/action_validator.py` | The AI can only *request* named actions from a fixed list, with strictly typed parameters. No shell, code execution, database, file browsing/deletion, network scanning or admin actions exist. |
+| Capability permissions | `jarvis/security/permission_manager.py` | Each action needs a capability that can be switched off. Forbidden capabilities can never be enabled. |
+| Application allowlist | `jarvis/security/application_allowlist.py` | Only apps listed in `config/security_policy.json` / `.local.json` can be launched, by id or alias, never by path. Database tools, shells, interpreters and admin tools are refused even if listed. |
+| Filesystem policy | `jarvis/security/filesystem_policy.py` | Deny by default. Database, browser-profile, credential-store, password-manager, key and `.env` locations are blocked even inside approved folders. |
+| Confirmation | `jarvis/security/confirmation_manager.py` | Shutdown, restart, sleep and memory writes need a single-use, expiring confirmation from a trusted UI/voice channel. |
+| Audit log | `jarvis/audit/audit_logger.py` | Every decision is logged to `data/audit.log` after redacting keys, passwords and connection strings. |
+
+## Database protection
+
+- The project contains no database drivers. A test fails if `psycopg`, `pymongo`, `sqlalchemy` or similar are ever imported.
+- No action can connect to a database, run a query or scan ports.
+- Any connection string in an AI-supplied parameter is rejected.
+- pgAdmin, MongoDB Compass, psql, mongosh, DBeaver, DataGrip, SSMS and similar tools cannot be allowlisted.
+- PostgreSQL/MongoDB install and data directories, `pgpass.conf`, `pg_hba.conf`, `mongod.cfg`, and dump/backup files are blocked.
+
+JARVIS uses SQLite (Python's built-in `sqlite3`) only for its own settings and approved memory under `data/`.
+
+## Known limitations
+
+Passing tests show these checks work for the cases tested. They do **not**
+prove that no operating-system bypass exists.
+
+- **Same-process trust.** The security layer runs in the same Python process as
+  the rest of JARVIS. It protects against the *AI model* misbehaving, because
+  model output is only ever parsed into `ToolRequest` objects. It does not
+  protect against malicious code already running as your Windows user. Such
+  code could read anything you can, with or without JARVIS.
+- **No OS sandbox.** JARVIS runs with your normal user rights (never as
+  administrator). Windows itself does not stop it reading your files; the
+  policy layer does. A stronger setup would run JARVIS under a separate,
+  restricted Windows account.
+- **Path matching is name-based.** Protected locations are recognised by path
+  patterns. A database stored in a folder with an unremarkable name, such as
+  `D:\stuff\x`, is only protected because file access is deny-by-default
+  and you would have to approve that folder yourself. Don't approve folders
+  that contain office data.
+- **Symlink and junction escapes** are handled by resolving paths before
+  checking. The automated test for this is skipped unless Windows Developer
+  Mode is enabled.
+- **Allowlisted apps run with your rights.** Once you approve an app, JARVIS
+  can start it, but it cannot control what you then do inside it. Don't
+  allowlist general-purpose tools such as terminals or file managers. They are
+  refused anyway.
+- **Voice confirmation** depends on speech-recognition accuracy. Power
+  actions always also show an on-screen dialog with a Cancel button.
+- **Web search** sends your query text to the configured search engine.
+- **Claude API**: messages you send are processed by Anthropic. JARVIS never
+  attaches local files, but anything you *say or type* is sent.
