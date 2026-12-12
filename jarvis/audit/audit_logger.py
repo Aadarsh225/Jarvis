@@ -32,6 +32,8 @@ _SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     # Anthropic / generic "sk-" style API keys
     (re.compile(r"sk-ant-[A-Za-z0-9_\-]{8,}"), REDACTED),
     (re.compile(r"\bsk-[A-Za-z0-9_\-]{16,}"), REDACTED),
+    # Google / Gemini API keys
+    (re.compile(r"\bAIza[0-9A-Za-z_\-]{20,}"), REDACTED),
     # Bearer tokens
     (re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._\-~+/]{8,}=*"), "Bearer " + REDACTED),
     # key=value / key: value secrets

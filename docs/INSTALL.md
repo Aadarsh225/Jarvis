@@ -10,7 +10,7 @@ rights, and you should not give it any: JARVIS refuses to start as Administrator
 | Windows 10 or 11 | Volume, lock screen and power control use Windows APIs |
 | Python 3.12 (python.org installer, "py launcher" ticked) | Runtime |
 | Git | To download the code |
-| An Anthropic API key | JARVIS's "brain" (Claude). Paid per use |
+| A Gemini **or** Claude API key | JARVIS's "brain". Gemini has a free tier; Claude is paid per use |
 | Microphone and speakers (optional) | Voice. Typing works without them |
 | About 1.5 GB of disk space | Python packages, plus a 140 MB offline speech model |
 
@@ -32,13 +32,28 @@ If PowerShell blocks scripts, you don't need to activate the venv. Use the
 
 ## 3. Add your API key
 
+JARVIS works with **Gemini** (Google, free tier) or **Claude** (Anthropic,
+paid). You need only one.
+
 ```powershell
 copy .env.example .env
 notepad .env
 ```
 
-Put your key after `ANTHROPIC_API_KEY=` and save the file. To get a key, sign in
-at https://console.anthropic.com/ and open **Settings > API keys**.
+**Gemini:** create a key at https://aistudio.google.com/apikey (sign in with
+a *personal* Google account). Paste it after `GEMINI_API_KEY=`, with no spaces
+or quotes:
+
+```
+GEMINI_API_KEY=AIza...your key...
+```
+
+**Claude:** create a key at https://console.anthropic.com/ under
+**Settings > API keys** and paste it after `ANTHROPIC_API_KEY=`.
+
+If you fill in only one key, JARVIS uses that AI. If you fill in both, it uses
+Claude unless you set `JARVIS_AI_PROVIDER=gemini`. Save the file and check it
+is named `.env`, not `.env.txt`. **Settings > General** shows which AI is in use.
 
 `.env` is git-ignored, so it never gets committed. JARVIS reads the key once and
 removes it from its own environment, so programs it starts can't see it.

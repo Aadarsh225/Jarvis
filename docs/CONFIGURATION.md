@@ -5,7 +5,7 @@ your office databases.
 
 | File | Committed? | What it holds |
 |---|---|---|
-| `.env` | No (git-ignored) | API key, model, voice settings |
+| `.env` | No (git-ignored) | AI choice, API key, model, voice settings |
 | `config/security_policy.json` | Yes | Default allowlist (Notepad, Calculator) and the search engine |
 | `config/security_policy.local.json` | No (git-ignored) | Your own apps and overrides |
 
@@ -15,9 +15,12 @@ Restart JARVIS after changing any of them.
 
 | Setting | Default | Values |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | (none, required for chat) | Your key from console.anthropic.com |
+| `JARVIS_AI_PROVIDER` | automatic | `gemini` or `claude`. Empty: Gemini if only `GEMINI_API_KEY` is set, otherwise Claude |
+| `GEMINI_API_KEY` | (none) | Your key from aistudio.google.com/apikey. `GOOGLE_API_KEY` also works |
+| `JARVIS_GEMINI_MODEL` | `gemini-3.8-flash` | Any Gemini model with function calling, e.g. `gemini-3.6-flash`, `gemini-3.5-flash-lite` (faster, higher free limits). Current list: ai.google.dev/gemini-api/docs/models |
+| `ANTHROPIC_API_KEY` | (none) | Your key from console.anthropic.com |
 | `JARVIS_MODEL` | `claude-opus-5-5` | `claude-opus-5-5` (most capable), `claude-sonnet-5-5` (cheaper), `claude-haiku-5-5` (cheapest, fastest) |
-| `JARVIS_EFFORT` | `medium` | `low`, `medium`, `high`, `xhigh`, `max`. Higher is more thorough, slower and costs more. `low` suits quick commands |
+| `JARVIS_EFFORT` | `medium` | Claude only. `low`, `medium`, `high`, `xhigh`, `max`. Higher is more thorough, slower and costs more. `low` suits quick commands |
 | `JARVIS_WAKE_WORD` | `hey jarvis` | Any phrase. "jarvis", "hey jarvis", "ok jarvis" always work too |
 | `JARVIS_STT_MODEL` | `base.en` | `tiny.en` (fastest), `base.en`, `small.en` (most accurate, slower) |
 | `JARVIS_TTS_ENGINE` | `edge` | `edge` (natural voice, needs internet, sends reply text to Microsoft) or `offline` (Windows voices, fully local) |

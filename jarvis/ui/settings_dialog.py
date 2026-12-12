@@ -79,7 +79,7 @@ class SettingsDialog(QDialog):
         layout.addWidget(self.voice_output)
         layout.addSpacing(8)
         for line in (
-            f"AI model: {s.ai_settings.model}  (effort: {s.ai_settings.effort})",
+            f"AI: {s.ai_settings.provider_label}, model {s.ai_settings.model}  (effort: {s.ai_settings.effort})",
             f"AI status: {'connected' if s.provider.available else 'not configured'}",
             f"Wake phrase: \"{s.voice_settings.wake_phrases[0]}\"",
             f"Speech recognition: offline Whisper ({s.voice_settings.stt_model})",
@@ -122,7 +122,8 @@ class SettingsDialog(QDialog):
         layout = QVBoxLayout(page)
         layout.addWidget(_note(
             "Facts you approved for JARVIS to remember. They are stored only on this PC "
-            "and sent to Claude as context. Conversation history is never saved to disk."
+            f"and sent to {self.controller.services.ai_settings.provider_label} as context. "
+            "Conversation history is never saved to disk."
         ))
         self.use_memory = QCheckBox("Use saved memories in conversations")
         self.use_memory.setChecked(memory.use_in_conversations)
@@ -200,12 +201,18 @@ class SettingsDialog(QDialog):
         return page
 
     def _privacy_tab(self) -> QWidget:
+        ai = self.controller.services.ai_settings
         page = QWidget()
         layout = QVBoxLayout(page)
         for line in (
             "• The microphone is only on while the red MIC LIVE indicator shows.",
             "• Speech is recognised offline; audio is never saved or uploaded.",
-            "• What you type or say is sent to Claude to answer. No files are ever attached.",
+            f"• What you type or say is sent to {ai.provider_label} to answer. No files are ever attached.",
+            *(
+                ["• On Gemini's free tier, Google may use what you send to improve its products. "
+                 "Don't share office or personal details."]
+                if ai.provider == "gemini" else []
+            ),
             "• With the natural voice, JARVIS's reply text is sent to Microsoft's speech service.",
             "• JARVIS cannot access databases, browse files or run commands.",
             f"• Security decisions are logged to {AUDIT_LOG} (secrets are redacted).",

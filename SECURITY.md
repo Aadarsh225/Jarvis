@@ -66,5 +66,12 @@ prove that no operating-system bypass exists.
 - **Reminders** are stored without confirmation (up to 50, 200 characters each). Their text is marked as data when read back to the model. Treat reminder text as untrusted.
 - **Natural voice (edge-tts)** sends JARVIS's reply and reminder text, not your audio, to Microsoft's speech service. Set `JARVIS_TTS_ENGINE=offline` to keep speech fully local.
 - **No file-reading tool exists yet.** `FilesystemPolicy` is in place for future use. Any future file tool must open the file first and check the final path of the open handle, to avoid time-of-check/time-of-use races.
-- **Claude API**: messages you send are processed by Anthropic. JARVIS never
-  attaches local files, but anything you *say or type* is sent.
+- **AI provider**: messages you send are processed by Anthropic (Claude) or
+  Google (Gemini), whichever is configured. JARVIS never attaches local files,
+  but anything you *say or type*, plus approved memories, is sent.
+- **Gemini free tier**: Google states it may use free-tier prompts and replies
+  to improve its products, and they may be reviewed by people. Don't say
+  office, database or personal details to JARVIS while it uses free Gemini.
+  Gemini has the same restrictions as Claude: automatic function calling is off,
+  no server-side tools (code execution, Google Search) are enabled, and every
+  proposed call goes through the same validator and confirmation flow.

@@ -25,14 +25,18 @@ Install Python 3.12 from python.org, with "py launcher" ticked.
 
 | JARVIS says | Fix |
 |---|---|
-| "My AI connection isn't configured..." | `.env` is missing or `ANTHROPIC_API_KEY=` is empty. See INSTALL step 3. Make sure the file is named `.env`, not `.env.txt` |
-| "My API key was rejected..." | The key is wrong or was revoked. Create a new one in the Anthropic console |
+| "My AI connection isn't configured..." | `.env` is missing, or the key for the chosen AI is empty. See INSTALL step 3. Make sure the file is named `.env`, not `.env.txt`, and that `JARVIS_AI_PROVIDER` matches the key you filled in |
+| "My API key was rejected..." / "My Gemini API key was rejected..." | The key is wrong, has a space in it, or was revoked. Create a new one (Anthropic console or aistudio.google.com/apikey) |
+| "The configured Gemini model '...' wasn't found." | Google retired or renamed the model. Set `JARVIS_GEMINI_MODEL` to a current one from ai.google.dev/gemini-api/docs/models |
+| "...rate limited (the Gemini free tier has daily limits)" | You used up the free requests for now. Wait (limits reset daily), switch to a `-lite` model, or enable billing in Google AI Studio |
 | "...doesn't have permission to use this model." | Set `JARVIS_MODEL` to a model your account can use, e.g. `claude-sonnet-5-5` |
 | "I'm being rate limited right now." | Wait a minute. Check your usage limits and credit balance in the console |
 | "I can't reach the AI service..." / "took too long" | Check your internet connection, VPN or proxy. Office networks may block `api.anthropic.com` |
 | "Another action is already waiting for your confirmation" | Answer or cancel the open confirmation dialog first |
 
-Replies are slow: set `JARVIS_EFFORT=low`, or use `claude-sonnet-5-5`/`claude-haiku-5-5`.
+Replies are slow: on Claude set `JARVIS_EFFORT=low` or use `claude-sonnet-5-5`/`claude-haiku-5-5`. On Gemini try a `-lite` model.
+
+JARVIS picks the wrong action or none: smaller models are less reliable at choosing tools. Try a larger model. Safety isn't affected: every action is still checked and sensitive ones still need your confirmation.
 
 ## Voice
 

@@ -1,5 +1,6 @@
 # Runtime
 anthropic>=2.20,<3        # Claude API
+google-genai>=3.9.0,<4     # Gemini API (optional alternative to Claude)
 PySide6>=6.12,<7          # desktop UI
 faster-whisper>=1.2,<2    # offline speech-to-text (also installs PyAV, used to decode TTS audio)
 sounddevice>=0.5,<1       # microphone input and audio playback

@@ -31,22 +31,36 @@ class SecurityPolicyConfig:
 
 ENV_FILE = PROJECT_ROOT / ".env"
 DEFAULT_MODEL = "claude-opus-5-5"
+DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+PROVIDERS = ("claude", "gemini")
 VALID_EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
 
 # Secrets read from .env are kept here, never in os.environ, so child processes
 # (browser, launched apps, shutdown.exe) can't inherit them.
-_SECRET_NAMES = ("ANTHROPIC_API_KEY",)
+_SECRET_NAMES = ("ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY")
 _secrets: dict[str, str] = {}
 
 
-def take_api_key() -> str | None:
-    """Return the Anthropic API key and remove it from the process environment."""
-    key = _secrets.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_API_KEY") or None
-    os.environ.pop("ANTHROPIC_API_KEY", None)
-    if key:
-        _secrets["ANTHROPIC_API_KEY"] = key
+def take_api_key(*names: str) -> str | None:
+    """Return the first key found under ``names`` and remove them all from os.environ.
+
+    Defaults to ANTHROPIC_API_KEY. For Gemini pass ("GEMINI_API_KEY", "GOOGLE_API_KEY").
+    """
+    names = names or ("ANTHROPIC_API_KEY",)
+    key = None
+    for name in names:
+        value = _secrets.get(name) or os.environ.get(name) or None
+        os.environ.pop(name, None)
+        if value:
+            _secrets[name] = value
+            key = key or value
     return key
+
+
+def has_api_key(*names: str) -> bool:
+    """True if any of ``names`` is set, without exposing the value."""
+    return any(_secrets.get(n) or os.environ.get(n) for n in names)
 
 
 def load_dotenv(path: Path = ENV_FILE) -> None:
@@ -70,14 +84,27 @@ class AISettings:
     model: str = DEFAULT_MODEL
     effort: str = "medium"
     timeout_seconds: float = 30.0
+    provider: str = "claude"  # "claude" or "gemini"
+
+    @property
+    def provider_label(self) -> str:
+        return "Gemini (Google)" if self.provider == "gemini" else "Claude (Anthropic)"
 
     @classmethod
     def from_env(cls) -> "AISettings":
-        model = os.environ.get("JARVIS_MODEL", "").strip() or DEFAULT_MODEL
+        provider = os.environ.get("JARVIS_AI_PROVIDER", "").strip().lower()
+        if provider not in PROVIDERS:
+            # Not chosen: use Gemini only when it is the one key present.
+            gemini_only = has_api_key("GEMINI_API_KEY", "GOOGLE_API_KEY") and not has_api_key("ANTHROPIC_API_KEY")
+            provider = "gemini" if gemini_only else "claude"
+        if provider == "gemini":
+            model = os.environ.get("JARVIS_GEMINI_MODEL", "").strip() or DEFAULT_GEMINI_MODEL
+        else:
+            model = os.environ.get("JARVIS_MODEL", "").strip() or DEFAULT_MODEL
         effort = os.environ.get("JARVIS_EFFORT", "").strip().lower() or "medium"
         if effort not in VALID_EFFORTS:
             effort = "medium"
-        return cls(model=model, effort=effort)
+        return cls(model=model, effort=effort, provider=provider)
 
 
 MODELS_DIR = DATA_DIR / "models"

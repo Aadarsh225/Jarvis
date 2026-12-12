@@ -2,11 +2,11 @@
 
 ``build_services`` assembles the security layer, AI engine and voice
 components. ``JarvisController`` connects them to the UI and runs slow work
-(Claude, speech, actions) on background threads.
+(AI, speech, actions) on background threads.
 
 The controller is the *trusted* layer. It is the only place that grants a
 confirmation: from the Confirm button (UI_DIALOG) or from the user speaking
-the exact confirmation phrase (VOICE_VERIFIED). Claude's output never reaches
+the exact confirmation phrase (VOICE_VERIFIED). The AI's output never reaches
 these paths.
 """
 
@@ -20,7 +20,8 @@ from typing import Any, Callable
 
 from PySide6.QtCore import QObject, Signal
 
-from jarvis.ai.claude_client import ClaudeProvider, build_tool_definitions
+from jarvis.ai.factory import create_provider
+from jarvis.ai.tool_schema import build_tool_definitions
 from jarvis.ai.conversation import ConversationEngine, EngineReply
 from jarvis.ai.provider import AIProvider
 from jarvis.app.config import (
@@ -88,12 +89,12 @@ def build_services(
     )
     ai_settings = AISettings.from_env()
     voice_settings = VoiceSettings.from_env()
-    provider = provider or ClaudeProvider(ai_settings)
+    provider = provider or create_provider(ai_settings)
     engine = ConversationEngine(
         provider, validator, executor, confirmations.request, build_tool_definitions(), audit,
         memories_provider=tools.memory.prompt_facts,
     )
-    audit.record("app_started", model=ai_settings.model)
+    audit.record("app_started", provider=ai_settings.provider, model=ai_settings.model)
     return Services(
         audit, policy, allowlist, filesystem, permissions, validator, confirmations, executor,
         provider, engine, ai_settings, voice_settings,

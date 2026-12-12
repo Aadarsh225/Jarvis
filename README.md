@@ -5,7 +5,8 @@ A personal desktop AI assistant for Windows, built on the idea of **a powerful a
 JARVIS answers questions, tells the time, sets reminders, opens and closes approved
 apps, controls volume, locks the screen, runs web searches, and remembers facts you
 approve. Sleep, shutdown and restart need your explicit confirmation. You can talk
-to it (offline speech recognition, natural voice replies) or type.
+to it (offline speech recognition, natural voice replies) or type. Its brain is
+either Google **Gemini** (free tier) or Anthropic **Claude**: you choose in `.env`.
 
 It runs with your normal user rights and nothing more. It has no shell, no code
 execution, no file browsing and no database access, and the AI cannot approve its own
@@ -25,7 +26,7 @@ git clone https://github.com/Aadarsh225/Jarvis.git
 cd Jarvis
 py -3.12 -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements.txt
-copy .env.example .env      # then put your ANTHROPIC_API_KEY in .env
+copy .env.example .env      # then add GEMINI_API_KEY (free tier) or ANTHROPIC_API_KEY
 .\.venv\Scripts\python main.py   # or double-click start_jarvis.bat
 ```
 
@@ -47,7 +48,7 @@ short answers", "lock the screen".
 ```
 main.py              entry point
 jarvis/app/          configuration and application wiring
-jarvis/ai/           Claude client, conversation, prompts
+jarvis/ai/           AI providers (Claude, Gemini), shared tool schema, conversation, prompts
 jarvis/voice/        speech-to-text, text-to-speech, wake word
 jarvis/security/     permission manager, allowlists, filesystem policy, validator, confirmations
 jarvis/tools/        allowlisted actions (apps, volume, reminders, power, search)

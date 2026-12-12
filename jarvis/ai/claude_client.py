@@ -1,10 +1,10 @@
 """Claude implementation of the AI provider.
 
-- The API key comes from the environment (ANTHROPIC_API_KEY, loaded from
-  .env) or an `ant auth login` profile. It is never hard-coded or logged.
+- The API key comes from ANTHROPIC_API_KEY in .env. It is never hard-coded
+  or logged, and is removed from the process environment once read.
 - Only conversation text is sent. No local files are ever attached.
-- Tools are generated from the ActionValidator registry, so Claude can only
-  *propose* allowlisted actions. Proposals are validated separately.
+- Tools come from jarvis.ai.tool_schema, so Claude can only *propose*
+  allowlisted actions. Proposals are validated separately.
 - Network failures, timeouts, auth and rate-limit errors become an
   AIProviderError with a friendly message.
 """
@@ -16,53 +16,11 @@ from typing import Any
 import anthropic
 
 from jarvis.ai.provider import AIProviderError, AssistantTurn, ToolCall, ToolResult
+from jarvis.ai.tool_schema import build_tool_definitions  # noqa: F401  (re-exported)
 from jarvis.app.config import AISettings, take_api_key
-from jarvis.security.action_validator import ACTION_REGISTRY
 
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 MAX_TOKENS = 16000
-
-_JSON_TYPES = {str: "string", int: "integer", bool: "boolean"}
-
-
-def build_tool_definitions() -> list[dict[str, Any]]:
-    """Claude tool definitions derived from the action registry (strict schemas)."""
-    tools = []
-    for spec in ACTION_REGISTRY.values():
-        properties: dict[str, Any] = {}
-        for name, p in spec.params.items():
-            prop: dict[str, Any] = {"type": _JSON_TYPES[p.type]}
-            notes = []
-            if p.choices:
-                prop["enum"] = list(p.choices)
-            if p.type is str:
-                notes.append(f"max {p.max_len} characters")
-            if p.minimum is not None or p.maximum is not None:
-                notes.append(f"range {p.minimum}..{p.maximum}")
-            if notes:
-                prop["description"] = "; ".join(notes)
-            properties[name] = prop
-        description = spec.description
-        if spec.requires_confirmation:
-            description += (
-                " Requires the user to confirm in an on-screen dialog; calling this only"
-                " asks for confirmation and does not perform the action."
-            )
-        tools.append(
-            {
-                "name": spec.name,
-                "description": description,
-                "input_schema": {
-                    "type": "object",
-                    "properties": properties,
-                    "required": [n for n, p in spec.params.items() if p.required],
-                    "additionalProperties": False,
-                },
-                "strict": True,
-            }
-        )
-    return tools
-
 
 class ClaudeProvider:
     def __init__(self, settings: AISettings | None = None, client: Any = None):
@@ -72,7 +30,7 @@ class ClaudeProvider:
             self._client = client
         else:
             try:
-                key = take_api_key()  # also removes it from os.environ
+                key = take_api_key("ANTHROPIC_API_KEY")  # also removes it from os.environ
                 kwargs = {"api_key": key} if key else {}
                 self._client = anthropic.Anthropic(
                     timeout=self.settings.timeout_seconds, max_retries=2, **kwargs
@@ -80,7 +38,7 @@ class ClaudeProvider:
             except Exception:  # missing credentials etc.
                 self._client = None
                 self._unavailable = (
-                    "My AI connection isn't configured. Add your ANTHROPIC_API_KEY to the"
+                    "My AI connection isn't configured. Add a GEMINI_API_KEY or ANTHROPIC_API_KEY to the"
                     " .env file and restart me."
                 )
 
