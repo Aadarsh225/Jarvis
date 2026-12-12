@@ -103,12 +103,41 @@ def find_output_device(name: str) -> int | None:
     return None
 
 
-def _play(samples: np.ndarray, rate: int, device: str | None = None) -> None:
+def refresh_audio_devices() -> None:
+    """Re-read the device list after Windows adds/removes audio devices.
+
+    PortAudio keeps the list from start-up. If a headset (re)connects, old
+    device numbers point at the wrong or a missing device.
+    """
+    import sounddevice as sd
+
+    try:
+        sd._terminate()
+    finally:
+        sd._initialize()
+
+
+def _play_once(samples: np.ndarray, rate: int, device: str | None) -> None:
     import sounddevice as sd
 
     index = find_output_device(device) if device else None
     sd.play(samples, rate, device=index)
     sd.wait()
+
+
+def _play(samples: np.ndarray, rate: int, device: str | None = None) -> None:
+    try:
+        _play_once(samples, rate, device)
+        return
+    except Exception:
+        pass
+    refresh_audio_devices()  # devices changed since start-up? try again with a fresh list
+    try:
+        _play_once(samples, rate, device)
+    except Exception:
+        if device is None:
+            raise
+        _play_once(samples, rate, None)  # last resort: Windows default speaker
 
 
 def _stop_playback() -> None:

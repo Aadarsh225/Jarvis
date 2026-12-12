@@ -174,6 +174,36 @@ class Microphone:
             self.audit.record("microphone_off")
             self.on_state_change(MicState.OFF)
 
+    def reopen(self) -> None:
+        """Close and reopen the stream with a fresh device list (after a device change)."""
+        with self._lock:
+            stream, self._stream = self._stream, None
+        if stream is not None:
+            try:
+                stream.stop()
+                stream.close()
+            except Exception:
+                pass
+        try:
+            from jarvis.voice.text_to_speech import refresh_audio_devices
+
+            refresh_audio_devices()
+        except Exception:
+            pass
+        self._samplerate = None
+        with self._lock:
+            index = find_input_device(self.device) if self.device else None
+            rate = default_input_rate(index)
+            self._samplerate = rate
+            self.silent_seconds = 0.0
+            if index is None:
+                stream = self._stream_factory(rate, int(rate * CHUNK_SECONDS), self._callback)
+            else:
+                stream = self._stream_factory(rate, int(rate * CHUNK_SECONDS), self._callback, device=index)
+            stream.start()
+            self._stream = stream
+        self.audit.record("microphone_reopened")
+
     def set_device(self, name: str | None) -> None:
         """Use another microphone (None = Windows default). Takes effect on the next start()."""
         self.device = name or None

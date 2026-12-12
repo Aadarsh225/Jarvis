@@ -140,3 +140,82 @@ def test_background_throttling_opt_out_does_not_fail():
     from jarvis.app.single_instance import keep_responsive_in_background
 
     assert keep_responsive_in_background() in (True, False)
+
+
+# ---- fuzzy wake word ----------------------------------------------------------------
+
+WAKE = ("hey jarvis", "hi jarvis", "ok jarvis", "okay jarvis", "jarvis")
+
+
+@pytest.mark.parametrize(
+    "heard", ["Jarvis, what time is it?", "Jabis what time is it", "Hey Jarbis, what time is it", "Javis what time is it",
+              "Jarwis what time is it", "Davis, what time is it", "Jar vis what time is it", "Charvis what time is it",
+              "Hey Jervis. What time is it?", "Jarvis's what time is it"],
+)
+def test_close_variants_of_jarvis_wake_it(heard):
+    from jarvis.voice.wake_word import detect_wake_word
+
+    result = detect_wake_word(heard, WAKE)
+    assert result.detected and result.command == "what time is it"
+
+
+@pytest.mark.parametrize(
+    "heard", ["Service is down today", "Harvest season is here", "Paris is lovely", "Chris, what time is it",
+              "Javascript is fun", "Jobs are hard", "What time is it", "I was nervous"],
+)
+def test_ordinary_words_do_not_wake_it(heard):
+    from jarvis.voice.wake_word import detect_wake_word
+
+    assert not detect_wake_word(heard, WAKE).detected
+
+
+def test_contractions_are_kept_in_commands():
+    from jarvis.voice.wake_word import detect_wake_word
+
+    assert detect_wake_word("Jarvis, what's the time?", WAKE).command == "what's the time"
+
+
+def test_fuzzy_matching_does_not_loosen_confirmations():
+    from jarvis.voice.wake_word import match_confirmation
+
+    assert match_confirmation("Jabis confirm shutdown", "shutdown_computer") == "confirm"
+    assert match_confirmation("confirm shut", "shutdown_computer") is None
+    assert match_confirmation("don't confirm shutdown", "shutdown_computer") is None
+
+
+# ---- audio device changes -----------------------------------------------------------
+
+def test_playback_refreshes_devices_then_falls_back_to_default(monkeypatch):
+    import jarvis.voice.text_to_speech as tts_module
+
+    calls, refreshed = [], []
+
+    def play_once(samples, rate, device):
+        calls.append(device)
+        if device is not None:
+            raise RuntimeError("PortAudioError: device unavailable")
+
+    monkeypatch.setattr(tts_module, "_play_once", play_once)
+    monkeypatch.setattr(tts_module, "refresh_audio_devices", lambda: refreshed.append(True))
+    tts_module._play(np.zeros(10, dtype=np.float32), 24000, "Speakers (Realtek(R) Audio)")
+    assert calls == ["Speakers (Realtek(R) Audio)", "Speakers (Realtek(R) Audio)", None]
+    assert refreshed == [True]
+
+
+def test_silent_microphone_is_reopened_before_warning(make_controller, qapp, monkeypatch):  # noqa: F811
+    from jarvis.ui.main_window import MainWindow
+    from jarvis.voice.microphone import Microphone
+
+    controller, _, _ = make_controller([])
+    window = MainWindow(controller)
+    reopened = []
+    monkeypatch.setattr(controller.microphone, "reopen", lambda: reopened.append(True))
+    monkeypatch.setattr(Microphone, "seems_silent", property(lambda self: True))
+    try:
+        window._check_silent_microphone()  # 1st: reopen, no warning yet
+        assert reopened == [True] and "can't hear" not in window.voice_status.text()
+        window._check_silent_microphone()  # still silent: now warn, mentioning the mute key
+        assert "can't hear" in window.voice_status.text() and "mute" in window.voice_status.text()
+    finally:
+        window.allow_close()
+        window.close()

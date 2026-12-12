@@ -50,6 +50,28 @@ def tray_icon_image(live: bool) -> QIcon:
     return QIcon(pixmap)
 
 
+def _force_to_front(window) -> None:
+    """Windows won't let a background app take focus, so briefly make it topmost.
+
+    Only JARVIS's own window is touched, at the user's request ("open your interface").
+    """
+    import sys
+
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+
+        user32 = ctypes.windll.user32
+        hwnd = int(window.winId())
+        flags = 0x0001 | 0x0002 | 0x0040  # SWP_NOSIZE | SWP_NOMOVE | SWP_SHOWWINDOW
+        user32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, flags)  # HWND_TOPMOST
+        user32.SetWindowPos(hwnd, -2, 0, 0, 0, 0, flags)  # HWND_NOTOPMOST: back to normal stacking
+        user32.SetForegroundWindow(hwnd)
+    except Exception:
+        pass
+
+
 def _panel() -> QFrame:
     frame = QFrame()
     frame.setObjectName("Panel")
@@ -74,6 +96,7 @@ class MainWindow(QMainWindow):
             controller.microphone.set_device(self.preferences.microphone)
         controller.services.tts.output_device = self.preferences.speaker or None
         self._silence_warned = False
+        self._mic_reopened = False
         self._dialogs: dict[str, ConfirmationDialog] = {}
         self.setWindowTitle("J.A.R.V.I.S")
         self.resize(1180, 760)
@@ -263,6 +286,7 @@ class MainWindow(QMainWindow):
         self.showNormal()
         self.raise_()
         self.activateWindow()
+        _force_to_front(self)
 
     def start_in_tray(self) -> None:
         """Started at sign-in: stay in the tray (or minimised if there is no tray)."""
@@ -342,18 +366,30 @@ class MainWindow(QMainWindow):
 
     def _check_silent_microphone(self) -> None:
         mic = self.controller.microphone
+        if mic.seems_silent and not self._mic_reopened:
+            # First try a fresh device list (a headset may have (re)connected).
+            self._mic_reopened = True
+            try:
+                mic.reopen()
+            except Exception:
+                pass
+            return
         if mic.seems_silent and not self._silence_warned:
             self._silence_warned = True
             warning = (
-                f'⚠ I can\'t hear anything from "{mic.device_name}". It may be muted or the wrong '
-                "microphone. Choose another in ⚙ Settings → General → Microphone."
+                f'⚠ I can\'t hear anything from "{mic.device_name}". It is probably muted: check the '
+                "mic-mute key on your keyboard and Windows Settings → System → Sound → Input. "
+                "Or choose another microphone in ⚙ Settings → General."
             )
             self.voice_status.setText(warning)
             self.chat.add_message("system", warning)
             if self.tray is not None and not self.isVisible():
                 self.tray.showMessage("JARVIS can't hear you", warning, QSystemTrayIcon.MessageIcon.Warning, 8000)
         elif not mic.seems_silent and mic.silent_seconds == 0.0:
+            if self._silence_warned:
+                self.voice_status.setText("Microphone is working again.")
             self._silence_warned = False
+            self._mic_reopened = False
 
     def _refresh_status(self) -> None:
         if self.controller.services.provider.available:
