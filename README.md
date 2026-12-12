@@ -36,11 +36,8 @@ copy .env.example .env      # then add GEMINI_API_KEY (free tier) or ANTHROPIC_A
 - Tick **Always listening** and just say "Hey Jarvis, ..." at any time. The setting is remembered.
   After JARVIS answers, it listens about 8 seconds for a follow-up, so you can carry on without saying "Jarvis" again.
 - The red **MIC LIVE** indicator and the red tray icon show whenever the microphone is open.
-- Closing the window keeps JARVIS running in the tray. Right-click the tray icon → **Quit JARVIS** to exit.
-- Say **"Jarvis, close your interface"** to hide the window, and **"Jarvis, open your interface"** to bring it back.
-  JARVIS keeps listening while hidden. These are handled on your PC and never sent to the AI.
+- Start JARVIS by double-clicking **start_jarvis.bat**. Closing the window quits it and turns the microphone off.
 - Choose the microphone and speaker in **Settings → General**. **Test** plays a sample.
-- **Settings → General → Start JARVIS automatically when I sign in** starts it with Windows.
 - Click the reactor (or press Esc) to stop JARVIS talking.
 - Shutdown, restart, sleep and memory saves open a confirmation dialog. Cancel is the default.
 - Say "cancel shutdown" or click **Cancel** on the red banner to stop a scheduled shutdown or restart.

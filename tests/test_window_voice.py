@@ -8,83 +8,20 @@ import pytest
 
 from jarvis.ai.provider import AssistantTurn
 from jarvis.voice.listener import ListenMode, VoiceListener
-from jarvis.voice.local_commands import match_window_command
 from jarvis.voice.text_to_speech import TextToSpeech
 from tests.test_ui import make_controller  # noqa: F401  (fixture)
 
 
-@pytest.mark.parametrize(
-    "text",
-    ["open your interface", "Jarvis, open your interface.", "show the window please", "open Jarvis interface",
-     "bring up your screen", "show yourself", "open jarvis", "Hey Jarvis, show the dashboard"],
-)
-def test_show_commands(text):
-    assert match_window_command(text) == "show"
 
 
-@pytest.mark.parametrize(
-    "text",
-    ["close your interface", "Jarvis close the interface", "hide yourself", "minimise the window",
-     "close Jarvis interface", "go to the background", "hide jarvis"],
-)
-def test_hide_commands(text):
-    assert match_window_command(text) == "hide"
 
 
-@pytest.mark.parametrize(
-    "text",
-    ["open notepad", "close calculator", "close chrome window", "open the window to the garden",
-     "what is an interface", "shut down", "quit jarvis", "close everything"],
-)
-def test_other_requests_are_not_window_commands(text):
-    assert match_window_command(text) is None
 
 
-def test_window_command_handled_locally_without_ai(make_controller):  # noqa: F811
-    controller, _, events = make_controller([])  # no AI turns: the AI must not be called
-    requested = []
-    controller.window_requested.connect(requested.append)
-    controller.submit_text("close your interface", source="voice")
-    controller.submit_text("open your interface", source="voice")
-    assert requested == ["hide", "show"]
-    assert controller.services.tts.spoken[0].startswith("Going to the background")
-    assert ("jarvis", "Here I am.") in events["messages"]
 
 
-def test_listener_accepts_jarvis_named_later_only_for_window_commands():
-    heard = []
-
-    class STT:
-        def __init__(self, text):
-            self.text = text
-
-        def transcribe(self, audio):
-            return self.text
-
-    for text, expected in [("open jarvis interface", ["open jarvis interface"]),
-                           ("I told jarvis about my day", []),
-                           ("open your interface", [])]:  # no "Jarvis" at all: ignored
-        heard.clear()
-        listener = VoiceListener(None, STT(text), ("hey jarvis", "jarvis"), heard.append)
-        listener.mode = ListenMode.WAKE_WORD
-        listener.process_utterance(np.zeros(1600, dtype=np.float32))
-        assert heard == expected, text
 
 
-def test_hidden_window_shows_on_request_and_hide_keeps_listening(make_controller, qapp):  # noqa: F811
-    from jarvis.ui.main_window import MainWindow
-
-    controller, _, _ = make_controller([AssistantTurn("ok")])
-    window = MainWindow(controller)
-    window.show()
-    shown = []
-    window.show_from_tray = lambda: shown.append(True)
-    controller.submit_text("open your interface", source="voice")
-    assert shown == [True]
-    controller.submit_text("close your interface", source="voice")
-    assert window.isMinimized() or not window.isVisible()
-    window.allow_close()
-    window.close()
 
 
 # ---- speech -----------------------------------------------------------------------
@@ -219,3 +156,32 @@ def test_silent_microphone_is_reopened_before_warning(make_controller, qapp, mon
     finally:
         window.allow_close()
         window.close()
+
+
+# ---- launched by the .bat only; closing the window quits ------------------------------
+
+def test_no_start_with_windows_or_voice_window_control_code():
+    from pathlib import Path
+
+    assert not Path("jarvis/app/autostart.py").exists()
+    assert not Path("jarvis/voice/local_commands.py").exists()
+    main = Path("main.py").read_text(encoding="utf-8")
+    assert "--startup" not in main and "setQuitOnLastWindowClosed(True)" in main
+
+
+def test_open_interface_is_an_ordinary_request(make_controller):  # noqa: F811
+    controller, _, events = make_controller([AssistantTurn("I can't do that.")])
+    controller.submit_text("open your interface", source="voice")
+    assert ("jarvis", "I can't do that.") in events["messages"]  # went to the AI like any request
+
+
+def test_closing_the_window_quits_and_closes_the_mic(make_controller, qapp):  # noqa: F811
+    from jarvis.ui.main_window import MainWindow
+
+    controller, _, _ = make_controller([])
+    stopped = []
+    controller.shutdown = lambda: stopped.append(True)
+    window = MainWindow(controller)
+    window.show()
+    window.close()
+    assert stopped == [True] and not window.isVisible()

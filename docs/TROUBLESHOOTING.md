@@ -88,19 +88,15 @@ use the local voice. Make sure the output device isn't muted.
 **It answers things I didn't mean for it.** That's conversation mode picking up
 speech in the 8 seconds after a reply. Turn it off in **Settings → General**.
 
-## Tray and start-up
+## Start-up
 
-**I closed the window but JARVIS still answers.** That's by design: closing
-hides it to the tray. Right-click the round tray icon (near the clock, maybe
-under the **^** arrow) and choose **Quit JARVIS**.
+**"JARVIS is already running".** Another copy is open. Use that window, or
+close it first.
 
-**"JARVIS is already running".** Another copy is in the tray. Click its icon
-to open it.
-
-**It didn't start when I signed in.** Check that **Settings → General → Start
-JARVIS automatically** is ticked and that `JARVIS.lnk` exists in `shell:startup`
-(Win+R). If you moved the JARVIS folder, untick and re-tick the box to
-recreate the shortcut. Windows **Settings → Apps → Startup** must also allow it.
+**On a Lenovo ThinkPad, MIC LIVE is on but JARVIS hears nothing.** Press the
+**F4** mic-mute key (Fn+F4) so its light goes off, or turn off microphone mute
+and "smart noise cancellation" in Lenovo Vantage. ThinkPads mute inside the
+Realtek audio chip, so Windows still shows the mic as unmuted.
 
 ## Actions
 

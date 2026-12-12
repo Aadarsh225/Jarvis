@@ -5,7 +5,6 @@ import json
 import pytest
 
 from jarvis.ai.provider import AssistantTurn
-from jarvis.app.autostart import STARTUP_ARG, Autostart, AutostartError
 from jarvis.app.preferences import Preferences
 from jarvis.app.single_instance import SingleInstance
 from jarvis.voice.listener import FOLLOW_UP_WINDOW_S, ListenMode, VoiceListener
@@ -135,34 +134,10 @@ def test_in_memory_preferences_never_write(tmp_path, monkeypatch):
 
 # ---- start with Windows ------------------------------------------------------------
 
-def test_autostart_creates_and_removes_only_its_own_shortcut(tmp_path):
-    other = tmp_path / "Other app.lnk"
-    other.write_bytes(b"x")
-    auto = Autostart(folder=tmp_path)
-    assert not auto.is_enabled()
-    link = auto.enable()
-    assert auto.is_enabled() and link.name == "JARVIS.lnk"
-    raw = link.read_bytes()
-
-    def contains(text):
-        return text.encode("utf-16-le") in raw or text.encode("ascii") in raw
-
-    assert contains("pythonw.exe") and contains("main.py") and contains(STARTUP_ARG)
-    auto.disable()
-    assert not auto.is_enabled() and other.exists()
 
 
-def test_autostart_refuses_broken_install(tmp_path):
-    with pytest.raises(AutostartError):
-        Autostart(folder=tmp_path, root=tmp_path / "missing").enable()
 
 
-def test_autostart_has_no_registry_or_task_scheduler_code():
-    from pathlib import Path
-
-    source = Path("jarvis/app/autostart.py").read_text(encoding="utf-8").lower()
-    for forbidden in ("winreg", "schtasks", "subprocess", "\\currentversion\\run", "wscript.shell"):
-        assert forbidden not in source
 
 
 # ---- single instance -------------------------------------------------------------------

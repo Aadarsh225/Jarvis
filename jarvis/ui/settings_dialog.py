@@ -9,7 +9,6 @@ from PySide6.QtWidgets import (
 )
 
 from jarvis.app.application import AUDIT_LOG, JarvisController
-from jarvis.app.autostart import Autostart, AutostartError
 from jarvis.app.config import LOCAL_POLICY
 from jarvis.app.preferences import Preferences
 from jarvis.security.permission_manager import FORBIDDEN, Permission
@@ -52,12 +51,10 @@ class SettingsDialog(QDialog):
         controller: JarvisController,
         parent=None,
         preferences: Preferences | None = None,
-        autostart: Autostart | None = None,
     ):
         super().__init__(parent)
         self.controller = controller
         self.preferences = preferences or Preferences()
-        self.autostart = autostart
         self.setWindowTitle("JARVIS - Settings")
         self.setMinimumSize(680, 560)
         self.setWindowFlag(Qt.WindowType.WindowContextHelpButtonHint, False)
@@ -92,16 +89,6 @@ class SettingsDialog(QDialog):
         self.follow_up.setChecked(self.preferences.follow_up)
         self.follow_up.toggled.connect(self._set_follow_up)
         layout.addWidget(self.follow_up)
-
-        self.start_with_windows = QCheckBox("Start JARVIS automatically when I sign in to Windows")
-        self.start_with_windows.setToolTip(
-            "Adds a JARVIS shortcut to your personal Startup folder. JARVIS then starts in the tray. "
-            "No administrator rights or registry changes."
-        )
-        self.start_with_windows.setEnabled(self.autostart is not None)
-        self.start_with_windows.setChecked(bool(self.autostart and self.autostart.is_enabled()))
-        self.start_with_windows.toggled.connect(self._set_autostart)
-        layout.addWidget(self.start_with_windows)
 
         mic_row = QHBoxLayout()
         mic_row.addWidget(QLabel("Microphone:"))
@@ -185,17 +172,6 @@ class SettingsDialog(QDialog):
     def _set_follow_up(self, on: bool) -> None:
         self.controller.follow_up = on
         self.preferences.update(follow_up=on)
-
-    def _set_autostart(self, on: bool) -> None:
-        if self.autostart is None:
-            return
-        try:
-            self.autostart.set_enabled(on)
-        except AutostartError as exc:
-            QMessageBox.warning(self, "JARVIS", str(exc))
-            self.start_with_windows.blockSignals(True)
-            self.start_with_windows.setChecked(self.autostart.is_enabled())
-            self.start_with_windows.blockSignals(False)
 
     def _permissions_tab(self) -> QWidget:
         pm = self.controller.services.permissions

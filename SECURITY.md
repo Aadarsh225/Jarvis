@@ -24,31 +24,24 @@ This file describes what is enforced, where, and the known limits.
 - **The audit log never contains memory text.** Confirmation summaries are not logged.
 - **Admin check fails closed.** If JARVIS can't tell whether it is elevated, it refuses to start.
 
-## Always listening, tray and start with Windows
+## Always listening
 
 - **Always listening** is off until you tick it, and then stays on across restarts
   (`data/preferences.json`). While the mic is open, the red **MIC LIVE** pill
-  and a red tray icon are shown, even when the window is hidden. Windows also
-  shows its own microphone-in-use icon.
+  and a red tray icon are shown. Windows also shows its own microphone-in-use icon.
 - Speech is transcribed **offline**. Anything that doesn't start with the wake
-  phrase is discarded straight away. No audio is saved or uploaded.
+  word is discarded straight away. No audio is saved or uploaded.
 - **Conversation follow-up:** for about 8 seconds after JARVIS answers a spoken
-  request, the next utterance is accepted without the wake word. Something said
-  nearby in that window can be sent to the AI as a request. It still goes
+  request, the next utterance is accepted without the wake word. It still goes
   through every check, and sensitive actions still need confirmation. Turn it off
   in Settings → General ("Conversation mode").
-- **Start with Windows** is a normal shortcut in your own Startup folder,
-  created only when you tick the box. No admin rights, registry Run keys,
-  services or scheduled tasks are used. The AI has no tool to change it.
+- JARVIS starts only when you launch it (`start_jarvis.bat`) and never adds
+  itself to Windows start-up. Closing the window quits it and closes the mic.
 - **Only one copy runs** (a per-user Windows mutex), so two JARVIS instances
   can never listen at once.
-- When JARVIS is hidden in the tray, a confirmation request brings the window
-  back to the front, so a dialog is never waiting off-screen.
 - Windows sign-out or shutdown stops JARVIS cleanly and is never blocked.
-- "Open/close your interface" voice commands are matched on your PC and only
-  show or hide JARVIS's own window. They never reach the AI and can't quit JARVIS.
 - JARVIS opts out of Windows background power throttling (a per-process
-  setting, no admin), so it stays responsive while hidden in the tray.
+  setting, no admin), so it stays responsive while minimised.
 
 ## Database protection
 

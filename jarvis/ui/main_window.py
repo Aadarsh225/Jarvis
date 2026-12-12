@@ -12,7 +12,6 @@ from PySide6.QtWidgets import (
 )
 
 from jarvis.app.application import JarvisController
-from jarvis.app.autostart import Autostart
 from jarvis.app.preferences import Preferences
 from jarvis.security.confirmation_manager import PendingConfirmation
 from jarvis.ui import styles
@@ -83,14 +82,11 @@ class MainWindow(QMainWindow):
         self,
         controller: JarvisController,
         preferences: Preferences | None = None,
-        autostart: Autostart | None = None,
     ):
         super().__init__()
         self.controller = controller
         self.preferences = preferences or Preferences()
-        self.autostart = autostart
         self._quitting = False
-        self._tray_hint_shown = False
         controller.follow_up = self.preferences.follow_up
         if self.preferences.microphone:
             controller.microphone.set_device(self.preferences.microphone)
@@ -135,7 +131,6 @@ class MainWindow(QMainWindow):
         self._reminder_timer.timeout.connect(c.check_reminders)
         self._reminder_timer.start(5000)
         c.reminder_due.connect(self._on_reminder)
-        c.window_requested.connect(self._on_window_request)
         self.tray = self._build_tray()
         self.setWindowIcon(tray_icon_image(False))
         self._on_mic(False)
@@ -288,19 +283,6 @@ class MainWindow(QMainWindow):
         self.activateWindow()
         _force_to_front(self)
 
-    def start_in_tray(self) -> None:
-        """Started at sign-in: stay in the tray (or minimised if there is no tray)."""
-        if self.tray is None:
-            self.showMinimized()
-            return
-        listening = self.preferences.always_listen
-        self.tray.showMessage(
-            "JARVIS is ready",
-            'Say "Hey Jarvis" to talk to me.' if listening else "Click the tray icon to open JARVIS.",
-            QSystemTrayIcon.MessageIcon.Information,
-            4000,
-        )
-
     def allow_close(self) -> None:
         """Let the next close really close (used for Quit and Windows shutdown)."""
         self._quitting = True
@@ -318,15 +300,6 @@ class MainWindow(QMainWindow):
             self.tray_listen.blockSignals(True)
             self.tray_listen.setChecked(on)
             self.tray_listen.blockSignals(False)
-
-    def _on_window_request(self, command: str) -> None:
-        """Voice: "Jarvis, open/close your interface". Hiding keeps JARVIS listening."""
-        if command == "show":
-            self.show_from_tray()
-        elif self.tray is not None:
-            self.hide()
-        else:
-            self.showMinimized()
 
     def _on_reminder(self, message: str) -> None:
         QApplication.alert(self)
@@ -439,23 +412,11 @@ class MainWindow(QMainWindow):
             dialog.close_externally()
 
     def open_settings(self) -> None:
-        SettingsDialog(self.controller, self, self.preferences, self.autostart).exec()
+        SettingsDialog(self.controller, self, self.preferences).exec()
         self._refresh_status()
 
     def closeEvent(self, event) -> None:  # noqa: N802
-        if self.tray is not None and not self._quitting:
-            # Keep running in the tray; "Quit JARVIS" in the tray menu exits.
-            event.ignore()
-            self.hide()
-            if not self._tray_hint_shown:
-                self._tray_hint_shown = True
-                self.tray.showMessage(
-                    "JARVIS is still running",
-                    "I'm in the tray. Right-click the icon and choose Quit JARVIS to exit.",
-                    QSystemTrayIcon.MessageIcon.Information,
-                    4000,
-                )
-            return
+        # Closing the window quits JARVIS (and closes the microphone).
         self.controller.shutdown()
         if self.tray is not None:
             self.tray.hide()

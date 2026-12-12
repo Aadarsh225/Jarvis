@@ -37,7 +37,6 @@ from jarvis.security.filesystem_policy import FilesystemPolicy
 from jarvis.security.permission_manager import PermissionManager
 from jarvis.tools.executor import ToolExecutionError, ToolExecutor, run_confirmed
 from jarvis.tools.registry import Tools, register_default_tools
-from jarvis.voice.local_commands import match_window_command
 from jarvis.voice.listener import FOLLOW_UP_WINDOW_S, ListenerStatus, ListenMode, VoiceListener
 from jarvis.voice.microphone import Microphone, MicState
 from jarvis.voice.speech_to_text import SpeechToText
@@ -114,7 +113,6 @@ def _capture(fn: Callable[[], Any]) -> Any:
 
 class JarvisController(QObject):
     message_added = Signal(str, str)  # role: "user" | "jarvis" | "system", text
-    window_requested = Signal(str)  # "show" | "hide" (voice or typed command)
     activity_changed = Signal(str)  # idle | listening | wake | thinking | speaking
     mic_changed = Signal(bool)
     voice_status_changed = Signal(str)
@@ -171,10 +169,6 @@ class JarvisController(QObject):
             return
         if source == "voice" and self._handle_voice_confirmation(text):
             return
-        window_command = match_window_command(text)
-        if window_command:
-            self._handle_window_command(window_command, text, source)
-            return
         if self.busy:
             self.message_added.emit("system", "Still working on your previous request...")
             return
@@ -183,17 +177,6 @@ class JarvisController(QObject):
         self.busy = True
         self.activity_changed.emit("thinking")
         self._run(lambda: self.services.engine.handle(text), self._on_reply)
-
-    def _handle_window_command(self, command: str, text: str, source: str) -> None:
-        """Show/hide JARVIS's own window. Handled locally, never sent to the AI."""
-        self.message_added.emit("user", text)
-        self.window_requested.emit(command)
-        reply = "Here I am." if command == "show" else "Going to the background. Just say Jarvis when you need me."
-        self.message_added.emit("jarvis", reply)
-        self.services.audit.record("window_command", command=command, source=source)
-        self._last_source = source
-        self._follow_up_pending = False
-        self.speak(reply)
 
     def _on_reply(self, reply: EngineReply | Exception) -> None:
         self.busy = False

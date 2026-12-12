@@ -1,7 +1,6 @@
-"""JARVIS entry point.
+"""JARVIS entry point. Start it with start_jarvis.bat (or: python main.py).
 
-    python main.py             open the JARVIS window
-    python main.py --startup   start quietly in the tray (used by "Start with Windows")
+Closing the window quits JARVIS.
 """
 
 from __future__ import annotations
@@ -10,13 +9,12 @@ import sys
 
 
 def main() -> int:
-    from PySide6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
+    from PySide6.QtWidgets import QApplication, QMessageBox
 
     from jarvis.app.security_checks import ADMIN_REFUSAL, running_as_admin
     from jarvis.app.single_instance import SingleInstance, keep_responsive_in_background
     from jarvis.ui.styles import STYLESHEET
 
-    startup = "--startup" in sys.argv[1:]
     app = QApplication.instance() or QApplication(sys.argv)
     app.setApplicationName("JARVIS")
     app.setStyleSheet(STYLESHEET)  # theme every window, dialog and message box
@@ -27,24 +25,18 @@ def main() -> int:
 
     instance = SingleInstance()
     if instance.already_running:
-        if not startup:
-            QMessageBox.information(
-                None, "JARVIS", "JARVIS is already running. Look for its icon in the taskbar tray."
-            )
+        QMessageBox.information(None, "JARVIS", "JARVIS is already running.")
         return 0
 
-    keep_responsive_in_background()  # keep listening fast while hidden in the tray
+    keep_responsive_in_background()  # stay fast while minimised
 
     from jarvis.app.application import JarvisController, build_services
-    from jarvis.app.autostart import Autostart
     from jarvis.app.preferences import Preferences
     from jarvis.ui.main_window import MainWindow
 
     controller = JarvisController(build_services())
-    window = MainWindow(controller, Preferences.load(), Autostart())
-    # Closing the window keeps JARVIS in the tray; it exits from the tray menu
-    # or when Windows signs out / shuts down.
-    app.setQuitOnLastWindowClosed(not QSystemTrayIcon.isSystemTrayAvailable())
+    window = MainWindow(controller, Preferences.load())
+    app.setQuitOnLastWindowClosed(True)
     app.aboutToQuit.connect(controller.shutdown)
 
     def on_windows_session_end(_manager) -> None:
@@ -53,10 +45,7 @@ def main() -> int:
         controller.shutdown()
 
     app.commitDataRequest.connect(on_windows_session_end)
-    if startup:
-        window.start_in_tray()
-    else:
-        window.show()
+    window.show()
     code = app.exec()
     instance.release()
     return code
