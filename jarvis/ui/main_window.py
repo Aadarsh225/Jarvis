@@ -5,12 +5,15 @@ from __future__ import annotations
 from datetime import datetime
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtGui import QAction, QColor, QIcon, QKeySequence, QPainter, QPixmap, QShortcut
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QPushButton, QVBoxLayout, QWidget,
+    QApplication, QCheckBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenu, QPushButton,
+    QSystemTrayIcon, QVBoxLayout, QWidget,
 )
 
 from jarvis.app.application import JarvisController
+from jarvis.app.autostart import Autostart
+from jarvis.app.preferences import Preferences
 from jarvis.security.confirmation_manager import PendingConfirmation
 from jarvis.ui import styles
 from jarvis.ui.components.chat_view import ChatView
@@ -29,6 +32,24 @@ ACTIVITY_LABELS = {
 }
 
 
+def tray_icon_image(live: bool) -> QIcon:
+    """A small arc-reactor dot: red while the microphone is on, cyan otherwise."""
+    pixmap = QPixmap(64, 64)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    color = QColor(styles.RED if live else styles.CYAN)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor(10, 16, 24))
+    painter.drawEllipse(2, 2, 60, 60)
+    painter.setBrush(color)
+    painter.drawEllipse(14, 14, 36, 36)
+    painter.setBrush(QColor(255, 255, 255, 200))
+    painter.drawEllipse(26, 26, 12, 12)
+    painter.end()
+    return QIcon(pixmap)
+
+
 def _panel() -> QFrame:
     frame = QFrame()
     frame.setObjectName("Panel")
@@ -36,9 +57,19 @@ def _panel() -> QFrame:
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, controller: JarvisController):
+    def __init__(
+        self,
+        controller: JarvisController,
+        preferences: Preferences | None = None,
+        autostart: Autostart | None = None,
+    ):
         super().__init__()
         self.controller = controller
+        self.preferences = preferences or Preferences()
+        self.autostart = autostart
+        self._quitting = False
+        self._tray_hint_shown = False
+        controller.follow_up = self.preferences.follow_up
         self._dialogs: dict[str, ConfirmationDialog] = {}
         self.setWindowTitle("J.A.R.V.I.S")
         self.resize(1180, 760)
@@ -76,11 +107,15 @@ class MainWindow(QMainWindow):
         self._reminder_timer = QTimer(self)
         self._reminder_timer.timeout.connect(c.check_reminders)
         self._reminder_timer.start(5000)
-        c.reminder_due.connect(lambda _: QApplication.alert(self))
+        c.reminder_due.connect(self._on_reminder)
+        self.tray = self._build_tray()
+        self.setWindowIcon(tray_icon_image(False))
         self._on_mic(False)
         self._on_activity("idle")
         self._refresh_status()
         self._greet()
+        if self.preferences.always_listen:
+            QTimer.singleShot(0, lambda: self.wake_toggle.setChecked(True))
 
     # -- layout ---------------------------------------------------------------
 
@@ -134,11 +169,13 @@ class MainWindow(QMainWindow):
         self.mic_button.setObjectName("MicButton")
         self.mic_button.setToolTip("Push to talk (Ctrl+M)")
         self.mic_button.clicked.connect(self.controller.push_to_talk)
-        self.wake_toggle = QCheckBox("Wake word")
+        self.wake_toggle = QCheckBox("Always listening")
         self.wake_toggle.setToolTip(
-            f'Keep the microphone on and respond to "{self.controller.services.voice_settings.wake_phrases[0]}"'
+            f'Keep the microphone on and respond whenever you say '
+            f'"{self.controller.services.voice_settings.wake_phrases[0].title()}". '
+            "The red MIC LIVE light and tray icon show while the mic is on. Remembered across restarts."
         )
-        self.wake_toggle.toggled.connect(self.controller.set_wake_word_mode)
+        self.wake_toggle.toggled.connect(self._set_always_listen)
         controls = QHBoxLayout()
         controls.addStretch(1)
         controls.addWidget(self.mic_button)
@@ -192,6 +229,72 @@ class MainWindow(QMainWindow):
         layout.addLayout(row)
         return panel
 
+    def _build_tray(self) -> QSystemTrayIcon | None:
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            return None
+        tray = QSystemTrayIcon(tray_icon_image(False), self)
+        menu = QMenu(self)
+        show = QAction("Show JARVIS", menu)
+        show.triggered.connect(self.show_from_tray)
+        self.tray_listen = QAction("Always listening", menu, checkable=True)
+        self.tray_listen.toggled.connect(self.wake_toggle.setChecked)
+        quit_action = QAction("Quit JARVIS", menu)
+        quit_action.triggered.connect(self.quit_app)
+        menu.addAction(show)
+        menu.addAction(self.tray_listen)
+        menu.addSeparator()
+        menu.addAction(quit_action)
+        tray.setContextMenu(menu)
+        tray.activated.connect(
+            lambda reason: self.show_from_tray()
+            if reason in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick)
+            else None
+        )
+        tray.setToolTip("JARVIS - mic off")
+        tray.show()
+        return tray
+
+    def show_from_tray(self) -> None:
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def start_in_tray(self) -> None:
+        """Started at sign-in: stay in the tray (or minimised if there is no tray)."""
+        if self.tray is None:
+            self.showMinimized()
+            return
+        listening = self.preferences.always_listen
+        self.tray.showMessage(
+            "JARVIS is ready",
+            'Say "Hey Jarvis" to talk to me.' if listening else "Click the tray icon to open JARVIS.",
+            QSystemTrayIcon.MessageIcon.Information,
+            4000,
+        )
+
+    def allow_close(self) -> None:
+        """Let the next close really close (used for Quit and Windows shutdown)."""
+        self._quitting = True
+
+    def quit_app(self) -> None:
+        self._quitting = True
+        self.close()
+        QApplication.quit()
+
+    def _set_always_listen(self, on: bool) -> None:
+        self.controller.set_wake_word_mode(on)
+        if self.preferences.always_listen != on:
+            self.preferences.update(always_listen=on)
+        if self.tray is not None and self.tray_listen.isChecked() != on:
+            self.tray_listen.blockSignals(True)
+            self.tray_listen.setChecked(on)
+            self.tray_listen.blockSignals(False)
+
+    def _on_reminder(self, message: str) -> None:
+        QApplication.alert(self)
+        if self.tray is not None and not self.isVisible():
+            self.tray.showMessage("JARVIS reminder", message, QSystemTrayIcon.MessageIcon.Information, 10000)
+
     # -- behaviour -----------------------------------------------------------------
 
     def _greet(self) -> None:
@@ -240,6 +343,10 @@ class MainWindow(QMainWindow):
         self.mic_button.setProperty("live", "true" if live else "false")
         self.mic_button.style().unpolish(self.mic_button)
         self.mic_button.style().polish(self.mic_button)
+        if self.tray is not None:
+            self.tray.setIcon(tray_icon_image(live))
+            self.tray.setToolTip("JARVIS - MIC LIVE (listening)" if live else "JARVIS - mic off")
+        self.setWindowIcon(tray_icon_image(live))
         if not live and self.wake_toggle.isChecked():
             self.wake_toggle.blockSignals(True)
             self.wake_toggle.setChecked(self.controller.listener.running)
@@ -251,6 +358,8 @@ class MainWindow(QMainWindow):
         self.activity_label.setText(ACTIVITY_LABELS.get(activity, activity.upper()))
 
     def show_confirmation(self, pending: PendingConfirmation) -> None:
+        if not self.isVisible() or self.isMinimized():
+            self.show_from_tray()  # a confirmation must always be on screen
         dialog = ConfirmationDialog(pending, self)
         dialog.confirmed.connect(self.controller.confirm_from_dialog)
         dialog.cancelled.connect(self.controller.cancel_confirmation)
@@ -264,9 +373,24 @@ class MainWindow(QMainWindow):
             dialog.close_externally()
 
     def open_settings(self) -> None:
-        SettingsDialog(self.controller, self).exec()
+        SettingsDialog(self.controller, self, self.preferences, self.autostart).exec()
         self._refresh_status()
 
     def closeEvent(self, event) -> None:  # noqa: N802
+        if self.tray is not None and not self._quitting:
+            # Keep running in the tray; "Quit JARVIS" in the tray menu exits.
+            event.ignore()
+            self.hide()
+            if not self._tray_hint_shown:
+                self._tray_hint_shown = True
+                self.tray.showMessage(
+                    "JARVIS is still running",
+                    "I'm in the tray. Right-click the icon and choose Quit JARVIS to exit.",
+                    QSystemTrayIcon.MessageIcon.Information,
+                    4000,
+                )
+            return
         self.controller.shutdown()
+        if self.tray is not None:
+            self.tray.hide()
         super().closeEvent(event)

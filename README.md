@@ -33,7 +33,11 @@ copy .env.example .env      # then add GEMINI_API_KEY (free tier) or ANTHROPIC_A
 ## Using it
 
 - Type in the box, or press the mic button (Ctrl+M) and speak once.
-- Tick **Wake word** to keep the mic on and say "Hey Jarvis, ...". The red **MIC LIVE** indicator shows whenever the microphone is open.
+- Tick **Always listening** and just say "Hey Jarvis, ..." at any time. The setting is remembered.
+  After JARVIS answers, it listens about 8 seconds for a follow-up, so you can carry on without saying "Jarvis" again.
+- The red **MIC LIVE** indicator and the red tray icon show whenever the microphone is open.
+- Closing the window keeps JARVIS running in the tray. Right-click the tray icon → **Quit JARVIS** to exit.
+- **Settings → General → Start JARVIS automatically when I sign in** starts it with Windows.
 - Click the reactor (or press Esc) to stop JARVIS talking.
 - Shutdown, restart, sleep and memory saves open a confirmation dialog. Cancel is the default.
 - Say "cancel shutdown" or click **Cancel** on the red banner to stop a scheduled shutdown or restart.

@@ -74,6 +74,23 @@ use the local voice. Make sure the output device isn't muted.
 
 **JARVIS keeps talking.** Click the reactor or press **Esc**.
 
+**It answers things I didn't mean for it.** That's conversation mode picking up
+speech in the 8 seconds after a reply. Turn it off in **Settings → General**.
+
+## Tray and start-up
+
+**I closed the window but JARVIS still answers.** That's by design: closing
+hides it to the tray. Right-click the round tray icon (near the clock, maybe
+under the **^** arrow) and choose **Quit JARVIS**.
+
+**"JARVIS is already running".** Another copy is in the tray. Click its icon
+to open it.
+
+**It didn't start when I signed in.** Check that **Settings → General → Start
+JARVIS automatically** is ticked and that `JARVIS.lnk` exists in `shell:startup`
+(Win+R). If you moved the JARVIS folder, untick and re-tick the box to
+recreate the shortcut. Windows **Settings → Apps → Startup** must also allow it.
+
 ## Actions
 
 **JARVIS refuses or fails to open an app.**

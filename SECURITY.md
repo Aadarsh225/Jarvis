@@ -24,6 +24,28 @@ This file describes what is enforced, where, and the known limits.
 - **The audit log never contains memory text.** Confirmation summaries are not logged.
 - **Admin check fails closed.** If JARVIS can't tell whether it is elevated, it refuses to start.
 
+## Always listening, tray and start with Windows
+
+- **Always listening** is off until you tick it, and then stays on across restarts
+  (`data/preferences.json`). While the mic is open, the red **MIC LIVE** pill
+  and a red tray icon are shown, even when the window is hidden. Windows also
+  shows its own microphone-in-use icon.
+- Speech is transcribed **offline**. Anything that doesn't start with the wake
+  phrase is discarded straight away. No audio is saved or uploaded.
+- **Conversation follow-up:** for about 8 seconds after JARVIS answers a spoken
+  request, the next utterance is accepted without the wake word. Something said
+  nearby in that window can be sent to the AI as a request. It still goes
+  through every check, and sensitive actions still need confirmation. Turn it off
+  in Settings → General ("Conversation mode").
+- **Start with Windows** is a normal shortcut in your own Startup folder,
+  created only when you tick the box. No admin rights, registry Run keys,
+  services or scheduled tasks are used. The AI has no tool to change it.
+- **Only one copy runs** (a per-user Windows mutex), so two JARVIS instances
+  can never listen at once.
+- When JARVIS is hidden in the tray, a confirmation request brings the window
+  back to the front, so a dialog is never waiting off-screen.
+- Windows sign-out or shutdown stops JARVIS cleanly and is never blocked.
+
 ## Database protection
 
 - The project contains no database drivers. A test fails if `psycopg`, `pymongo`, `sqlalchemy` or similar are ever imported.

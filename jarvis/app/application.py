@@ -37,7 +37,7 @@ from jarvis.security.filesystem_policy import FilesystemPolicy
 from jarvis.security.permission_manager import PermissionManager
 from jarvis.tools.executor import ToolExecutionError, ToolExecutor, run_confirmed
 from jarvis.tools.registry import Tools, register_default_tools
-from jarvis.voice.listener import ListenerStatus, ListenMode, VoiceListener
+from jarvis.voice.listener import FOLLOW_UP_WINDOW_S, ListenerStatus, ListenMode, VoiceListener
 from jarvis.voice.microphone import Microphone, MicState
 from jarvis.voice.speech_to_text import SpeechToText
 from jarvis.voice.text_to_speech import TextToSpeech
@@ -128,6 +128,10 @@ class JarvisController(QObject):
         self.busy = False
         self.speaking = False
         self.voice_output = True
+        self._stopped = False
+        self.follow_up = True  # listen for a follow-up after a spoken reply (always-listening mode)
+        self._follow_up_pending = False
+        self._last_source = "typed"
         self._speak_count = 0
         self._last_speech_end = float("-inf")
         self._recent_speech: deque[tuple[float, str]] = deque(maxlen=50)
@@ -169,6 +173,7 @@ class JarvisController(QObject):
             self.message_added.emit("system", "Still working on your previous request...")
             return
         self.message_added.emit("user", text)
+        self._last_source = source
         self.busy = True
         self.activity_changed.emit("thinking")
         self._run(lambda: self.services.engine.handle(text), self._on_reply)
@@ -185,7 +190,20 @@ class JarvisController(QObject):
             self.confirmation_requested.emit(pending)
         if reply.pending and self.listener.running:
             self.listener.expect_reply(VOICE_CONFIRM_WINDOW_S)
+        # Conversation: after answering a spoken request, listen briefly for a
+        # follow-up without the wake word (only in always-listening mode).
+        self._follow_up_pending = self.follow_up and self._last_source == "voice"
         self.speak(reply.text)
+        if not self.speaking:
+            self._open_follow_up()
+
+    def _open_follow_up(self) -> None:
+        if not self._follow_up_pending:
+            return
+        self._follow_up_pending = False
+        if self.listener.running and self.listener.mode == ListenMode.WAKE_WORD:
+            self.listener.expect_reply(FOLLOW_UP_WINDOW_S)
+            self.voice_status_changed.emit("Go ahead, I'm still listening...")
 
     def reset_conversation(self) -> None:
         self.services.engine.reset()
@@ -275,6 +293,7 @@ class JarvisController(QObject):
                 self.speaking = False
                 self._last_speech_end = self._clock()
                 self.listener.resume()
+                self._open_follow_up()
             self.activity_changed.emit(self._idle_activity())
 
         self._run(lambda: self.services.tts.speak(text), finished)
@@ -378,6 +397,9 @@ class JarvisController(QObject):
     # -- shutdown ---------------------------------------------------------------------
 
     def shutdown(self) -> None:
+        if self._stopped:
+            return
+        self._stopped = True
         self.listener.stop()
         self.stop_speaking()
         self.services.confirmations.cancel_all()

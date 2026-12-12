@@ -82,10 +82,17 @@ recognition works without internet.
 
 ### Start with Windows (optional)
 
-JARVIS never adds itself to startup. To do it yourself, press **Win+R**, type
-`shell:startup` and press Enter. Then right-click in that folder,
-choose **New > Shortcut**, and point it at `start_jarvis.bat` in your JARVIS
-folder.
+Open **⚙ Settings → General** and tick **Start JARVIS automatically when I sign
+in to Windows**. When you sign in, JARVIS then starts quietly in the taskbar tray
+(the round icon near the clock) and shows "JARVIS is ready". It closes by itself
+when you shut down or restart.
+
+This puts a `JARVIS.lnk` shortcut in your own Startup folder (`Win+R` →
+`shell:startup`). It needs no administrator rights, registry keys or scheduled
+tasks. Untick the box, or delete the shortcut, to stop it.
+
+Only one JARVIS can run at a time. Starting it again while it's running just
+tells you it's already in the tray.
 
 ## Updating
 

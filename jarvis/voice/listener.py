@@ -97,8 +97,17 @@ class VoiceListener:
         self._suspended.clear()
 
     def expect_reply(self, window_s: float = FOLLOW_UP_WINDOW_S) -> None:
-        """Accept the next utterance without the wake word (e.g. 'confirm shutdown')."""
-        self._awaiting_until = self._clock() + window_s
+        """Accept the next utterance without the wake word (e.g. 'confirm shutdown').
+
+        Never shortens a window that is already open.
+        """
+        until = self._clock() + window_s
+        if self._awaiting_until is None or until > self._awaiting_until:
+            self._awaiting_until = until
+
+    @property
+    def awaiting_reply(self) -> bool:
+        return self._awaiting_until is not None and self._clock() <= self._awaiting_until
 
     def _idle_status(self) -> ListenerStatus:
         return ListenerStatus.LISTENING if self.mode == ListenMode.PUSH_TO_TALK else ListenerStatus.WAITING_FOR_WAKE_WORD
