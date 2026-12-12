@@ -181,3 +181,15 @@ def test_every_decision_is_audited(validator, audit):
     validator.validate(req("get_time"))
     validator.validate(req("run_shell"))
     assert [e["event"] for e in audit.entries] == ["action_validated", "action_denied"]
+
+
+def test_forbidden_app_is_reported_as_permanently_blocked():
+    from jarvis.security.action_validator import ActionValidator, RequestSource, ToolRequest
+    from jarvis.security.application_allowlist import ApplicationAllowlist
+    from jarvis.security.permission_manager import PermissionManager
+
+    v = ActionValidator(PermissionManager(), ApplicationAllowlist({}))
+    blocked = v.validate(ToolRequest("launch_app", {"app": "pgAdmin"}, RequestSource.AI))
+    unknown = v.validate(ToolRequest("launch_app", {"app": "spotify"}, RequestSource.AI))
+    assert not blocked.allowed and "permanently blocked" in blocked.reason
+    assert not unknown.allowed and "not an approved application" in unknown.reason

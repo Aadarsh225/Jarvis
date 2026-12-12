@@ -280,3 +280,10 @@ def test_launched_apps_do_not_inherit_gemini_keys():
 
     env = sanitized_environment({"GEMINI_API_KEY": "x", "GOOGLE_API_KEY": "y", "PATH": "p"})
     assert env == {"PATH": "p"}
+
+
+def test_keys_of_any_format_are_redacted_from_logs(clean_keys):
+    odd_key = "newformat_" + "k" * 43  # not an AIza... key
+    clean_keys.setitem(config._secrets, "GEMINI_API_KEY", odd_key)
+    assert odd_key not in redact(f"failed with {odd_key}")
+    assert "GEMINI_API_KEY" not in os.environ

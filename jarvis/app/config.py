@@ -31,7 +31,7 @@ class SecurityPolicyConfig:
 
 ENV_FILE = PROJECT_ROOT / ".env"
 DEFAULT_MODEL = "claude-opus-5-5"
-DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"  # fast; switch to a larger flash model for harder questions
 PROVIDERS = ("claude", "gemini")
 VALID_EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
@@ -56,6 +56,11 @@ def take_api_key(*names: str) -> str | None:
             _secrets[name] = value
             key = key or value
     return key
+
+
+def loaded_secret_values() -> set[str]:
+    """Loaded API key values, only so the audit log can redact them."""
+    return set(_secrets.values())
 
 
 def has_api_key(*names: str) -> bool:

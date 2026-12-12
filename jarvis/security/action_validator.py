@@ -25,7 +25,7 @@ from enum import Enum
 from typing import Any
 
 from jarvis.audit.audit_logger import AuditLogger, NullAuditLogger
-from jarvis.security.application_allowlist import ApplicationAllowlist
+from jarvis.security.application_allowlist import ApplicationAllowlist, denial_reason
 from jarvis.security.content_policy import memory_refusal_reason
 from jarvis.security.permission_manager import Permission, PermissionManager
 
@@ -211,7 +211,14 @@ class ActionValidator:
         if action in ("launch_app", "close_app"):
             entry = self.allowlist.resolve(clean["app"])
             if entry is None:
-                return ValidationResult(False, f"'{clean['app']}' is not an approved application", action)
+                if denial_reason(clean["app"]):
+                    reason = (
+                        f"'{clean['app']}' is permanently blocked (database tools, shells, interpreters, "
+                        "password managers and admin tools can never be opened by JARVIS, even via settings)"
+                    )
+                else:
+                    reason = f"'{clean['app']}' is not an approved application"
+                return ValidationResult(False, reason, action)
             clean["app"] = entry.app_id
 
         if action == "remember":

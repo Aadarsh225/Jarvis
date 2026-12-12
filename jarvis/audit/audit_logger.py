@@ -53,12 +53,19 @@ _SENSITIVE_ENV_NAME = re.compile(
 
 
 def _secrets_from_environment() -> set[str]:
-    """Exact values of sensitive-looking environment variables, for literal redaction."""
-    return {
+    """Exact values of sensitive-looking environment variables and loaded API keys.
+
+    Keys read from .env are kept out of os.environ (see config._secrets), so they
+    are added here too. Matching by exact value works whatever the key format.
+    """
+    from jarvis.app.config import loaded_secret_values
+
+    values = {
         value
         for name, value in os.environ.items()
         if _SENSITIVE_ENV_NAME.search(name) and len(value) >= 8
     }
+    return values | {v for v in loaded_secret_values() if len(v) >= 8}
 
 
 def redact(value: Any, extra_secrets: set[str] | None = None) -> Any:
