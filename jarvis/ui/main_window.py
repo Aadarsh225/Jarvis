@@ -70,6 +70,9 @@ class MainWindow(QMainWindow):
         self._quitting = False
         self._tray_hint_shown = False
         controller.follow_up = self.preferences.follow_up
+        if self.preferences.microphone:
+            controller.microphone.set_device(self.preferences.microphone)
+        self._silence_warned = False
         self._dialogs: dict[str, ConfirmationDialog] = {}
         self.setWindowTitle("J.A.R.V.I.S")
         self.resize(1180, 760)
@@ -324,6 +327,22 @@ class MainWindow(QMainWindow):
     def _update_clock(self) -> None:
         now = datetime.now()
         self.clock.setText(f"{now:%H:%M:%S}\n{now:%a %d %b %Y}")
+        self._check_silent_microphone()
+
+    def _check_silent_microphone(self) -> None:
+        mic = self.controller.microphone
+        if mic.seems_silent and not self._silence_warned:
+            self._silence_warned = True
+            warning = (
+                f'⚠ I can\'t hear anything from "{mic.device_name}". It may be muted or the wrong '
+                "microphone. Choose another in ⚙ Settings → General → Microphone."
+            )
+            self.voice_status.setText(warning)
+            self.chat.add_message("system", warning)
+            if self.tray is not None and not self.isVisible():
+                self.tray.showMessage("JARVIS can't hear you", warning, QSystemTrayIcon.MessageIcon.Warning, 8000)
+        elif not mic.seems_silent and mic.silent_seconds == 0.0:
+            self._silence_warned = False
 
     def _refresh_status(self) -> None:
         if self.controller.services.provider.available:

@@ -205,3 +205,82 @@ def test_tray_icon_images_render(qapp):
     from jarvis.ui.main_window import tray_icon_image
 
     assert not tray_icon_image(True).isNull() and not tray_icon_image(False).isNull()
+
+
+# ---- microphone choice and silence warning ------------------------------------------
+
+def test_silent_microphone_detected():
+    import numpy as np
+
+    from tests.test_voice import make_mic
+
+    mic, streams = make_mic([])
+    mic.start()
+    callback = streams[0].callback
+    for _ in range(60):  # 6 s of near-silence
+        callback(np.zeros((1600, 1), dtype=np.float32), 1600, None, None)
+    assert mic.seems_silent
+    callback((np.ones((1600, 1)) * 0.05).astype(np.float32), 1600, None, None)
+    assert not mic.seems_silent and mic.silent_seconds == 0.0
+
+
+def test_quiet_room_is_not_reported_as_silent():
+    import numpy as np
+
+    from tests.test_voice import make_mic
+
+    mic, streams = make_mic([])
+    mic.start()
+    rng = np.random.default_rng(0)
+    for _ in range(80):  # a real quiet room: RMS around 0.003
+        streams[0].callback((rng.standard_normal((1600, 1)) * 0.003).astype(np.float32), 1600, None, None)
+    assert not mic.seems_silent
+
+
+def test_chosen_microphone_is_passed_to_the_stream(monkeypatch):
+    import jarvis.voice.microphone as microphone
+
+    opened = []
+    monkeypatch.setattr(microphone, "find_input_device", lambda name: 7 if name == "USB Mic" else None)
+    monkeypatch.setattr(microphone, "default_input_rate", lambda device=None: 48000)
+
+    class Stream:
+        def start(self): pass
+        def stop(self): pass
+        def close(self): pass
+
+    def factory(rate, blocksize, callback, device=None):
+        opened.append((rate, device))
+        return Stream()
+
+    mic = microphone.Microphone(stream_factory=factory, device="USB Mic")
+    mic.start()
+    mic.stop()
+    mic.set_device(None)
+    mic.start()
+    assert opened == [(48000, 7), (48000, None)]
+
+
+def test_microphone_preference_validated(tmp_path):
+    prefs = Preferences.load(tmp_path / "p.json")
+    prefs.update(microphone="Microphone (Realtek(R) Audio)")
+    assert Preferences.load(tmp_path / "p.json").microphone == "Microphone (Realtek(R) Audio)"
+    for bad in (123, "x" * 300, "bad\nname"):
+        with pytest.raises(ValueError):
+            prefs.update(microphone=bad)
+
+
+def test_switching_microphone_restarts_listening(make_controller):  # noqa: F811
+    controller, _, _ = make_controller([])
+    events = []
+
+    class Listener(FakeListener):
+        def stop(self):
+            events.append("stop")
+            self.running = False
+
+    controller.listener = Listener()
+    controller._start_listener = lambda mode: events.append(("start", mode))
+    controller.set_microphone("Microphone (Realtek(R) Audio)")
+    assert controller.microphone.device == "Microphone (Realtek(R) Audio)"
+    assert events == ["stop", ("start", ListenMode.WAKE_WORD)]

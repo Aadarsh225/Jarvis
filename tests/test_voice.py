@@ -302,3 +302,11 @@ def test_tts_offline_engine_never_contacts_service():
                        offline_speak=lambda t, e: offline.append(t))
     tts.speak("Hi")
     assert offline == ["Hi"]
+
+
+@pytest.mark.parametrize("heard", ["Hey Travis, what time is it?", "Hey Jarviz what time is it", "Hey, Jervis. What time is it?"])
+def test_common_mishearings_of_jarvis_still_wake(heard):
+    from jarvis.voice.wake_word import detect_wake_word
+
+    result = detect_wake_word(heard, ("hey jarvis", "jarvis"))
+    assert result.detected and result.command == "what time is it"

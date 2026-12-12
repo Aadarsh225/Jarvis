@@ -37,18 +37,73 @@ def resample(audio: np.ndarray, src_rate: int, dst_rate: int = TARGET_RATE) -> n
     return np.interp(x_new, x_old, audio).astype(np.float32)
 
 
-def _default_stream_factory(samplerate: int, blocksize: int, callback: Callable) -> Any:
+SILENT_RMS = 0.0005  # quieter than any real room: the mic is muted, unplugged or the wrong one
+SILENT_AFTER_S = 5.0
+
+
+def _default_stream_factory(samplerate: int, blocksize: int, callback: Callable, device: int | None = None) -> Any:
     import sounddevice as sd
 
     return sd.InputStream(
-        samplerate=samplerate, channels=1, dtype="float32", blocksize=blocksize, callback=callback
+        samplerate=samplerate, channels=1, dtype="float32", blocksize=blocksize, callback=callback, device=device
     )
 
 
-def default_input_rate() -> int:
+def _mme_index() -> int | None:
     import sounddevice as sd
 
-    return int(sd.query_devices(kind="input")["default_samplerate"])
+    for i, api in enumerate(sd.query_hostapis()):
+        if api["name"] == "MME":
+            return i
+    return None
+
+
+def list_input_devices() -> list[str]:
+    """Names of the microphones Windows offers (one entry per device)."""
+    import sounddevice as sd
+
+    mme = _mme_index()
+    names = []
+    for d in sd.query_devices():
+        if d["max_input_channels"] > 0 and (mme is None or d["hostapi"] == mme):
+            name = d["name"]
+            if "sound mapper" not in name.lower() and name not in names:
+                names.append(name)
+    return names
+
+
+def default_input_name() -> str:
+    import sounddevice as sd
+
+    try:
+        return str(sd.query_devices(kind="input")["name"])
+    except Exception:
+        return "unknown"
+
+
+def find_input_device(name: str) -> int | None:
+    """Index of the input device called ``name`` (exact, else prefix match), or None."""
+    import sounddevice as sd
+
+    mme = _mme_index()
+    candidates = [
+        (i, d) for i, d in enumerate(sd.query_devices())
+        if d["max_input_channels"] > 0 and (mme is None or d["hostapi"] == mme)
+    ]
+    for i, d in candidates:
+        if d["name"] == name:
+            return i
+    for i, d in candidates:  # MME truncates long names to 31 characters
+        if name.startswith(d["name"]) or d["name"].startswith(name):
+            return i
+    return None
+
+
+def default_input_rate(device: int | None = None) -> int:
+    import sounddevice as sd
+
+    info = sd.query_devices(device) if device is not None else sd.query_devices(kind="input")
+    return int(info["default_samplerate"])
 
 
 class Microphone:
@@ -58,6 +113,7 @@ class Microphone:
         audit: AuditLogger | None = None,
         samplerate: int | None = None,
         stream_factory: Callable[..., Any] = _default_stream_factory,
+        device: str | None = None,
     ):
         self.on_state_change = on_state_change or (lambda state: None)
         self.level = 0.0  # latest input loudness (RMS), for the UI waveform
@@ -67,6 +123,17 @@ class Microphone:
         self._stream: Any = None
         self._queue: queue.Queue[np.ndarray] = queue.Queue(maxsize=600)  # ~60 s cap
         self._lock = threading.Lock()
+        self.device = device  # microphone name; None = Windows default
+        self.silent_seconds = 0.0  # how long the input has been (near) silent
+
+    @property
+    def seems_silent(self) -> bool:
+        """True when the open mic has delivered almost nothing for a while (muted / wrong mic)."""
+        return self.is_active and self.silent_seconds >= SILENT_AFTER_S
+
+    @property
+    def device_name(self) -> str:
+        return self.device or default_input_name()
 
     @property
     def state(self) -> MicState:
@@ -80,9 +147,14 @@ class Microphone:
         with self._lock:
             if self._stream is not None:
                 return
-            rate = self._samplerate or default_input_rate()
+            index = find_input_device(self.device) if self.device else None
+            rate = self._samplerate or default_input_rate(index)
             self._samplerate = rate
-            stream = self._stream_factory(rate, int(rate * CHUNK_SECONDS), self._callback)
+            self.silent_seconds = 0.0
+            if index is None:
+                stream = self._stream_factory(rate, int(rate * CHUNK_SECONDS), self._callback)
+            else:
+                stream = self._stream_factory(rate, int(rate * CHUNK_SECONDS), self._callback, device=index)
             stream.start()
             self._stream = stream
         self.audit.record("microphone_on")
@@ -102,6 +174,11 @@ class Microphone:
             self.audit.record("microphone_off")
             self.on_state_change(MicState.OFF)
 
+    def set_device(self, name: str | None) -> None:
+        """Use another microphone (None = Windows default). Takes effect on the next start()."""
+        self.device = name or None
+        self._samplerate = None  # each device has its own native rate
+
     def clear(self) -> None:
         while True:
             try:
@@ -112,6 +189,10 @@ class Microphone:
     def _callback(self, indata, frames, time_info, status) -> None:  # audio thread
         chunk = resample(np.asarray(indata, dtype=np.float32).reshape(-1), self._samplerate or TARGET_RATE)
         self.level = float(np.sqrt(np.mean(np.square(chunk)))) if chunk.size else 0.0
+        if self.level < SILENT_RMS:
+            self.silent_seconds += chunk.shape[0] / TARGET_RATE
+        else:
+            self.silent_seconds = 0.0
         try:
             self._queue.put_nowait(chunk)
         except queue.Full:

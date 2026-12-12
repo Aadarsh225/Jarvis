@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass
 
 # Common Whisper mis-hearings of "Jarvis".
-_JARVIS_VARIANTS = ("jarvis", "jervis", "jarvus", "jarviss", "javis")
+_JARVIS_VARIANTS = ("jarvis", "jervis", "jarvus", "jarviss", "javis", "jarviz", "jarvas", "jarves", "travis", "charvis", "harvis")
 
 _NEGATIONS = re.compile(r"\b(not|don't|dont|do not|never|no|cancel|stop|abort|wait)\b")
 _CANCEL = re.compile(r"^(?:(?:hey |ok |okay )?jarvis )?(cancel|stop|abort|no|never mind|nevermind)( it| that)?( please)?$")

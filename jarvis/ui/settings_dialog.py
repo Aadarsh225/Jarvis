@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QDialog, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMessageBox,
+    QAbstractItemView, QCheckBox, QComboBox, QDialog, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMessageBox,
     QPushButton, QTabWidget, QVBoxLayout, QWidget,
 )
 
@@ -102,6 +102,15 @@ class SettingsDialog(QDialog):
         self.start_with_windows.setChecked(bool(self.autostart and self.autostart.is_enabled()))
         self.start_with_windows.toggled.connect(self._set_autostart)
         layout.addWidget(self.start_with_windows)
+
+        mic_row = QHBoxLayout()
+        mic_row.addWidget(QLabel("Microphone:"))
+        self.microphone = QComboBox()
+        self.microphone.setMinimumWidth(360)
+        self._fill_microphones()
+        self.microphone.currentIndexChanged.connect(self._set_microphone)
+        mic_row.addWidget(self.microphone, 1)
+        layout.addLayout(mic_row)
         layout.addSpacing(8)
         for line in (
             f"AI: {s.ai_settings.provider_label}, model {s.ai_settings.model}  (effort: {s.ai_settings.effort})",
@@ -118,6 +127,27 @@ class SettingsDialog(QDialog):
         layout.addWidget(new_chat, alignment=Qt.AlignmentFlag.AlignLeft)
         layout.addStretch(1)
         return page
+
+    def _fill_microphones(self) -> None:
+        from jarvis.voice.microphone import default_input_name, list_input_devices
+
+        try:
+            names = list_input_devices()
+            default = default_input_name()
+        except Exception:
+            names, default = [], "unknown"
+        self.microphone.addItem(f"Windows default ({default})", "")
+        for name in names:
+            self.microphone.addItem(name, name)
+        current = self.preferences.microphone
+        if current and self.microphone.findData(current) < 0:
+            self.microphone.addItem(f"{current} (not connected)", current)
+        self.microphone.setCurrentIndex(max(0, self.microphone.findData(current)))
+
+    def _set_microphone(self, _index: int) -> None:
+        name = self.microphone.currentData() or ""
+        self.preferences.update(microphone=name)
+        self.controller.set_microphone(name or None)
 
     def _set_follow_up(self, on: bool) -> None:
         self.controller.follow_up = on

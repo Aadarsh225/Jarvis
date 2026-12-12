@@ -362,6 +362,16 @@ class JarvisController(QObject):
             return
         self.activity_changed.emit(self._idle_activity())
 
+    def set_microphone(self, name: str | None) -> None:
+        """Switch microphone; restarts listening on the new one if it was on."""
+        mode = self.listener.mode if self.listener.running else None
+        if mode is not None:
+            self.listener.stop()
+        self.microphone.set_device(name)
+        self.services.audit.record("microphone_changed")
+        if mode is not None:
+            self._start_listener(mode)
+
     def stop_listening(self) -> None:
         self.listener.stop()
         self.activity_changed.emit(self._idle_activity())

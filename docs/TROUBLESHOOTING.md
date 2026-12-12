@@ -41,6 +41,13 @@ JARVIS picks the wrong action or none: smaller models are less reliable at choos
 
 ## Voice
 
+**MIC LIVE is on but JARVIS never reacts, or it says "I can't hear anything from ...".**
+JARVIS is listening to a silent microphone: a muted headset, or one that isn't
+plugged in or worn. Open **⚙ Settings → General → Microphone** and pick the one you
+use (e.g. "Microphone (Realtek(R) Audio)" is the laptop's built-in mic). JARVIS
+remembers the choice. The warning appears after about 5 seconds of total
+silence.
+
 **The mic button does nothing, or the mic indicator never lights.**
 - Open Windows **Settings > Privacy & security > Microphone** and allow
   desktop apps to use the microphone.
