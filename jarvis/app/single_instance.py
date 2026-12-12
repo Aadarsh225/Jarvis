@@ -29,3 +29,29 @@ class SingleInstance:
         if self._handle:
             self._kernel32.CloseHandle(ctypes.c_void_p(self._handle))
             self._handle = None
+
+
+class _PowerThrottlingState(ctypes.Structure):
+    _fields_ = [("Version", ctypes.c_ulong), ("ControlMask", ctypes.c_ulong), ("StateMask", ctypes.c_ulong)]
+
+
+def keep_responsive_in_background() -> bool:
+    """Ask Windows not to throttle JARVIS (EcoQoS) while its window is hidden.
+
+    Without this, Windows 11 may slow a background app, so speech recognition
+    and replies lag after the window is closed to the tray. Needs no admin rights.
+    """
+    if sys.platform != "win32":
+        return False
+    try:
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        state = _PowerThrottlingState(1, 0x1, 0)  # EXECUTION_SPEED: managed by us, throttling off
+        process_power_throttling = 4  # PROCESS_INFORMATION_CLASS.ProcessPowerThrottling
+        kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+        ok = kernel32.SetProcessInformation(
+            ctypes.c_void_p(kernel32.GetCurrentProcess()), process_power_throttling,
+            ctypes.byref(state), ctypes.sizeof(state),
+        )
+        return bool(ok)
+    except Exception:
+        return False

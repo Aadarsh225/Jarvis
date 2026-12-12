@@ -111,6 +111,18 @@ class SettingsDialog(QDialog):
         self.microphone.currentIndexChanged.connect(self._set_microphone)
         mic_row.addWidget(self.microphone, 1)
         layout.addLayout(mic_row)
+
+        speaker_row = QHBoxLayout()
+        speaker_row.addWidget(QLabel("Speaker:"))
+        self.speaker = QComboBox()
+        self.speaker.setMinimumWidth(360)
+        self._fill_speakers()
+        self.speaker.currentIndexChanged.connect(self._set_speaker)
+        speaker_row.addWidget(self.speaker, 1)
+        test = QPushButton("Test")
+        test.clicked.connect(lambda: self.controller.speak("This is how I sound on this speaker."))
+        speaker_row.addWidget(test)
+        layout.addLayout(speaker_row)
         layout.addSpacing(8)
         for line in (
             f"AI: {s.ai_settings.provider_label}, model {s.ai_settings.model}  (effort: {s.ai_settings.effort})",
@@ -143,6 +155,27 @@ class SettingsDialog(QDialog):
         if current and self.microphone.findData(current) < 0:
             self.microphone.addItem(f"{current} (not connected)", current)
         self.microphone.setCurrentIndex(max(0, self.microphone.findData(current)))
+
+    def _fill_speakers(self) -> None:
+        from jarvis.voice.text_to_speech import default_output_name, list_output_devices
+
+        try:
+            names = list_output_devices()
+            default = default_output_name()
+        except Exception:
+            names, default = [], "unknown"
+        self.speaker.addItem(f"Windows default ({default})", "")
+        for name in names:
+            self.speaker.addItem(name, name)
+        current = self.preferences.speaker
+        if current and self.speaker.findData(current) < 0:
+            self.speaker.addItem(f"{current} (not connected)", current)
+        self.speaker.setCurrentIndex(max(0, self.speaker.findData(current)))
+
+    def _set_speaker(self, _index: int) -> None:
+        name = self.speaker.currentData() or ""
+        self.preferences.update(speaker=name)
+        self.controller.services.tts.output_device = name or None
 
     def _set_microphone(self, _index: int) -> None:
         name = self.microphone.currentData() or ""

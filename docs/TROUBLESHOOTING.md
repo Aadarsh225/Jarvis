@@ -74,6 +74,10 @@ moment afterwards, so it can't confirm by hearing itself. Wait until it stops,
 then say the phrase shown in the dialog (e.g. "confirm shutdown"), or click
 the button.
 
+**JARVIS answers on screen but I don't hear it.**
+It is speaking through another output, e.g. a headset you aren't wearing.
+Choose your speaker in **⚙ Settings → General → Speaker** and press **Test**.
+
 **No sound, or a robotic voice.**
 JARVIS fell back to the offline Windows voice because the natural voice needs
 internet. Check your connection, or set `JARVIS_TTS_ENGINE=offline` to always

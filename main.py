@@ -13,7 +13,7 @@ def main() -> int:
     from PySide6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
 
     from jarvis.app.security_checks import ADMIN_REFUSAL, running_as_admin
-    from jarvis.app.single_instance import SingleInstance
+    from jarvis.app.single_instance import SingleInstance, keep_responsive_in_background
     from jarvis.ui.styles import STYLESHEET
 
     startup = "--startup" in sys.argv[1:]
@@ -32,6 +32,8 @@ def main() -> int:
                 None, "JARVIS", "JARVIS is already running. Look for its icon in the taskbar tray."
             )
         return 0
+
+    keep_responsive_in_background()  # keep listening fast while hidden in the tray
 
     from jarvis.app.application import JarvisController, build_services
     from jarvis.app.autostart import Autostart

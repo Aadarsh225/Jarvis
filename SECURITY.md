@@ -45,6 +45,10 @@ This file describes what is enforced, where, and the known limits.
 - When JARVIS is hidden in the tray, a confirmation request brings the window
   back to the front, so a dialog is never waiting off-screen.
 - Windows sign-out or shutdown stops JARVIS cleanly and is never blocked.
+- "Open/close your interface" voice commands are matched on your PC and only
+  show or hide JARVIS's own window. They never reach the AI and can't quit JARVIS.
+- JARVIS opts out of Windows background power throttling (a per-process
+  setting, no admin), so it stays responsive while hidden in the tray.
 
 ## Database protection
 

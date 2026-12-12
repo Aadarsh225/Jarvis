@@ -72,6 +72,7 @@ class MainWindow(QMainWindow):
         controller.follow_up = self.preferences.follow_up
         if self.preferences.microphone:
             controller.microphone.set_device(self.preferences.microphone)
+        controller.services.tts.output_device = self.preferences.speaker or None
         self._silence_warned = False
         self._dialogs: dict[str, ConfirmationDialog] = {}
         self.setWindowTitle("J.A.R.V.I.S")
@@ -111,6 +112,7 @@ class MainWindow(QMainWindow):
         self._reminder_timer.timeout.connect(c.check_reminders)
         self._reminder_timer.start(5000)
         c.reminder_due.connect(self._on_reminder)
+        c.window_requested.connect(self._on_window_request)
         self.tray = self._build_tray()
         self.setWindowIcon(tray_icon_image(False))
         self._on_mic(False)
@@ -292,6 +294,15 @@ class MainWindow(QMainWindow):
             self.tray_listen.blockSignals(True)
             self.tray_listen.setChecked(on)
             self.tray_listen.blockSignals(False)
+
+    def _on_window_request(self, command: str) -> None:
+        """Voice: "Jarvis, open/close your interface". Hiding keeps JARVIS listening."""
+        if command == "show":
+            self.show_from_tray()
+        elif self.tray is not None:
+            self.hide()
+        else:
+            self.showMinimized()
 
     def _on_reminder(self, message: str) -> None:
         QApplication.alert(self)

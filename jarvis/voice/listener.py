@@ -21,6 +21,7 @@ import numpy as np
 from jarvis.voice.microphone import Microphone
 from jarvis.voice.speech_to_text import SpeechToText, SpeechToTextError
 from jarvis.voice.vad import UtteranceSegmenter
+from jarvis.voice.local_commands import match_window_command, mentions_jarvis
 from jarvis.voice.wake_word import detect_wake_word
 
 PTT_SILENCE_TIMEOUT_S = 8.0
@@ -178,6 +179,10 @@ class VoiceListener:
         elif result.detected:
             self.expect_reply()
             self.on_status(ListenerStatus.AWAITING_COMMAND)
+        elif mentions_jarvis(text) and match_window_command(text):
+            # "Open Jarvis interface" / "close Jarvis": names JARVIS, just not first.
+            self.on_command(text)
+            self.on_status(self._idle_status())
         else:
             self.on_status(self._idle_status())  # not for us: discarded
         return True

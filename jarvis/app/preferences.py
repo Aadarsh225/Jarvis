@@ -17,7 +17,7 @@ PREFERENCES_FILE = DATA_DIR / "preferences.json"
 
 
 def _valid(name: str, value) -> bool:
-    if name == "microphone":
+    if name in ("microphone", "speaker"):
         return isinstance(value, str) and len(value) <= 200 and value.isprintable()
     return isinstance(value, bool)
 
@@ -27,6 +27,7 @@ class Preferences:
     always_listen: bool = False  # keep the mic on for "Hey Jarvis" (indicator always shows)
     follow_up: bool = True  # after a spoken reply, listen briefly without the wake word
     microphone: str = ""  # input device name; "" = Windows default
+    speaker: str = ""  # output device name; "" = Windows default
     path: Path | None = None  # None: in memory only (tests)
 
     @classmethod

@@ -66,10 +66,48 @@ def decode_mp3(data: bytes, rate: int = PLAYBACK_RATE) -> np.ndarray:
     return np.concatenate(parts).astype(np.float32) if parts else np.zeros(0, dtype=np.float32)
 
 
-def _play(samples: np.ndarray, rate: int) -> None:
+def list_output_devices() -> list[str]:
+    """Names of the speakers/headphones Windows offers."""
     import sounddevice as sd
 
-    sd.play(samples, rate)
+    mme = next((i for i, a in enumerate(sd.query_hostapis()) if a["name"] == "MME"), None)
+    names = []
+    for d in sd.query_devices():
+        if d["max_output_channels"] > 0 and (mme is None or d["hostapi"] == mme):
+            if "sound mapper" not in d["name"].lower() and d["name"] not in names:
+                names.append(d["name"])
+    return names
+
+
+def default_output_name() -> str:
+    import sounddevice as sd
+
+    try:
+        return str(sd.query_devices(kind="output")["name"])
+    except Exception:
+        return "unknown"
+
+
+def find_output_device(name: str) -> int | None:
+    import sounddevice as sd
+
+    mme = next((i for i, a in enumerate(sd.query_hostapis()) if a["name"] == "MME"), None)
+    outs = [(i, d) for i, d in enumerate(sd.query_devices())
+            if d["max_output_channels"] > 0 and (mme is None or d["hostapi"] == mme)]
+    for i, d in outs:
+        if d["name"] == name:
+            return i
+    for i, d in outs:
+        if name.startswith(d["name"]) or d["name"].startswith(name):
+            return i
+    return None
+
+
+def _play(samples: np.ndarray, rate: int, device: str | None = None) -> None:
+    import sounddevice as sd
+
+    index = find_output_device(device) if device else None
+    sd.play(samples, rate, device=index)
     sd.wait()
 
 
@@ -116,27 +154,39 @@ class TextToSpeech:
         self._stop_playback = stop_playback
         self._offline_speak = offline_speak
         self._stop = threading.Event()
+        self._speaking = threading.Lock()  # one utterance at a time, in order
         self.last_engine_used: str | None = None
+        self.last_error: str | None = None
+        self.output_device: str | None = None  # speaker name; None = Windows default
 
     def speak(self, text: str) -> None:
-        """Blocking. Call from a worker thread, never the UI thread."""
+        """Blocking. Call from a worker thread, never the UI thread.
+
+        Utterances are spoken one after another. A second reply (e.g. a
+        reminder) waits instead of cutting off the first.
+        """
         spoken = clean_for_speech(text)
         if not spoken:
             return
-        self._stop.clear()
-        if self.engine == "edge":
-            try:
-                samples = self._decode(self._synthesize(spoken, self.voice))
-                if self._stop.is_set():
+        with self._speaking:
+            self._stop.clear()
+            self.last_error = None
+            if self.engine == "edge":
+                try:
+                    samples = self._decode(self._synthesize(spoken, self.voice))
+                    if self._stop.is_set():
+                        return
+                    self.last_engine_used = "edge"
+                    if self.output_device:
+                        self._play(samples, PLAYBACK_RATE, self.output_device)
+                    else:
+                        self._play(samples, PLAYBACK_RATE)
                     return
-                self.last_engine_used = "edge"
-                self._play(samples, PLAYBACK_RATE)
-                return
-            except Exception:
-                pass  # fall through to the offline voice
-        if not self._stop.is_set():
-            self.last_engine_used = "offline"
-            self._offline_speak(spoken, self._stop)
+                except Exception as exc:
+                    self.last_error = type(exc).__name__  # fall through to the offline voice
+            if not self._stop.is_set():
+                self.last_engine_used = "offline"
+                self._offline_speak(spoken, self._stop)
 
     def stop(self) -> None:
         self._stop.set()
